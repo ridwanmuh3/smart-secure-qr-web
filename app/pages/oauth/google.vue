@@ -26,7 +26,9 @@ onMounted(async () => {
       if (exchangeError) throw exchangeError
     }
 
-    const redirect = getSafeRedirectPath(route.query.redirect, '/issuer')
+    const stored = sessionStorage.getItem('post_login_redirect')
+    if (stored) sessionStorage.removeItem('post_login_redirect')
+    const redirect = getSafeRedirectPath(stored || route.query.redirect, '/issuer')
     await navigateTo(redirect, { replace: true })
   }
   catch (e: any) {
