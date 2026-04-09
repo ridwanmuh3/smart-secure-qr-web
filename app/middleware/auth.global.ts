@@ -1,4 +1,6 @@
 export default defineNuxtRouteMiddleware(async (to) => {
+  // Let OAuth callback handling/host-guard run first when auth code is present.
+  if (typeof to.query.code === 'string' && to.query.code) return
   if (to.path === '/login' || to.path === '/oauth/google') return
 
   const user = useSupabaseUser()
