@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { serverSupabaseClient } from '#supabase/server'
 import { verify as ecdsaVerify } from '~~/server/utils/crypto'
 import { tlockDecrypt } from '~~/server/utils/tlock'
@@ -6,6 +7,16 @@ import type { VerificationResult } from '#shared/types'
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   let secureId = body?.secure_id?.trim() || ''
+  let token = body?.token?.trim() || ''
+
+  // Try parse secure_id + token when a full URL is provided.
+  try {
+    if (secureId.startsWith('http://') || secureId.startsWith('https://')) {
+      const parsed = new URL(secureId)
+      token = token || parsed.searchParams.get('token') || ''
+    }
+  }
+  catch {}
 
   // Parse secure_id from URL format: /verify/UUID, /r/UUID, or full URL
   const urlMatch = secureId.match(/\/(?:verify|r)\/([0-9a-f-]{36})/i)
@@ -18,31 +29,23 @@ export default defineEventHandler(async (event) => {
   if (!secureId) return fail('secure_id is required')
 
   const sourceIP = getClientIP(event)
-  return await verifySecureId(event, secureId, sourceIP)
+  return await verifySecureId(event, secureId, sourceIP, { token })
 })
 
-export async function verifySecureId(event: any, secureId: string, sourceIP: string) {
+interface VerifySecureIdOptions {
+  expectedDocumentHash?: string
+  token?: string
+  requireToken?: boolean
+}
+
+export async function verifySecureId(
+  event: any,
+  secureId: string,
+  sourceIP: string,
+  options: VerifySecureIdOptions = {},
+) {
   const client = await serverSupabaseClient(event)
-
-  // ── REPLAY ATTACK PROTECTION ──
-  // Rate limit: block if same IP scans same QR > 10 times in 1 minute
-  const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString()
-  const { count: recentFromIp } = await client
-    .from('scan_logs')
-    .select('*', { count: 'exact', head: true })
-    .eq('secure_id', secureId)
-    .eq('source_ip', sourceIP)
-    .gte('scanned_at', oneMinuteAgo)
-
-  if (recentFromIp && recentFromIp > 10) {
-    return ok<VerificationResult>({
-      status: 'replay_blocked',
-      message: 'Replay attack blocked — too many verification attempts from this source',
-    })
-  }
-
-  // Log scan (after rate limit check so blocked attempts aren't logged)
-  await client.from('scan_logs').insert({ secure_id: secureId, source_ip: sourceIP })
+  const requireToken = options.requireToken ?? true
 
   // Get payload
   const { data: payload, error } = await client
@@ -72,6 +75,65 @@ export async function verifySecureId(event: any, secureId: string, sourceIP: str
     })
   }
 
+  // One-time token validation for URL-based scans (replay/cloning mitigation).
+  if (requireToken) {
+    const token = options.token?.trim() || ''
+    if (!token) {
+      return ok<VerificationResult>({
+        status: 'replay_blocked',
+        message: 'Verification token is required. Please rescan the QR code.',
+      })
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
+    const { data: tokenRow } = await client
+      .from('verification_tokens')
+      .select('id, expires_at, consumed_at')
+      .eq('secure_id', secureId)
+      .eq('token_hash', tokenHash)
+      .maybeSingle()
+
+    if (!tokenRow) {
+      return ok<VerificationResult>({
+        status: 'replay_blocked',
+        message: 'Invalid verification token. Please rescan the QR code.',
+      })
+    }
+
+    const nowIso = new Date().toISOString()
+    if (tokenRow.consumed_at) {
+      return ok<VerificationResult>({
+        status: 'replay_blocked',
+        message: 'This token has already been used. Please rescan the QR code.',
+      })
+    }
+    if (tokenRow.expires_at <= nowIso) {
+      return ok<VerificationResult>({
+        status: 'replay_blocked',
+        message: 'Verification token expired. Please rescan the QR code.',
+      })
+    }
+
+    // Atomic consume: only one request can claim the token.
+    const { data: consumeRows } = await client
+      .from('verification_tokens')
+      .update({ consumed_at: nowIso })
+      .eq('id', tokenRow.id)
+      .is('consumed_at', null)
+      .gt('expires_at', nowIso)
+      .select('id')
+
+    if (!consumeRows?.length) {
+      return ok<VerificationResult>({
+        status: 'replay_blocked',
+        message: 'Token is no longer valid. Please rescan the QR code.',
+      })
+    }
+  }
+
+  // Log successful verification attempt.
+  await client.from('scan_logs').insert({ secure_id: secureId, source_ip: sourceIP })
+
   // Get scan count
   const { count } = await client
     .from('scan_logs')
@@ -79,17 +141,6 @@ export async function verifySecureId(event: any, secureId: string, sourceIP: str
     .eq('secure_id', secureId)
 
   const scanCount = count || 0
-
-  // ── QR CLONING DETECTION ──
-  // Count unique IPs that have scanned this QR
-  const { data: ipRows } = await client
-    .from('scan_logs')
-    .select('source_ip')
-    .eq('secure_id', secureId)
-
-  const uniqueIpCount = new Set(ipRows?.map(r => r.source_ip).filter(Boolean)).size
-  const cloningThreshold = 3
-  const cloningSuspected = uniqueIpCount >= cloningThreshold
 
   const now = new Date()
   const validFrom = new Date(payload.valid_from)
@@ -106,8 +157,15 @@ export async function verifySecureId(event: any, secureId: string, sourceIP: str
     metadata: payload.metadata,
     public_key_hex: Buffer.from(payload.public_key || keyRow.public_key, 'base64').toString('hex'),
     scan_count: scanCount,
-    unique_ip_count: uniqueIpCount,
-    cloning_suspected: cloningSuspected,
+  }
+
+  // If caller provides uploaded file hash, enforce content integrity against signed hash.
+  if (options.expectedDocumentHash && options.expectedDocumentHash !== payload.document_hash) {
+    return ok<VerificationResult>({
+      status: 'tampered',
+      message: 'Document hash mismatch — uploaded file does not match the signed original',
+      ...baseInfo,
+    })
   }
 
   // Check time window

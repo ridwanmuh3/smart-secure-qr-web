@@ -5,8 +5,9 @@ export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event);
   const fileField = formData?.find((f) => f.name === "file");
   if (!fileField?.data) return fail("Image file is required");
+  const fileBuffer = Buffer.from(fileField.data);
 
-  const qrData = await readQRFromImage(Buffer.from(fileField.data));
+  const qrData = await readQRFromImage(fileBuffer);
   if (!qrData) return fail("Could not read QR code from image", 422);
 
   // Parse secure_id from QR data
@@ -19,5 +20,7 @@ export default defineEventHandler(async (event) => {
   if (uuidMatch) secureId = uuidMatch[1];
 
   const sourceIP = getClientIP(event);
-  return await verifySecureId(event, secureId, sourceIP);
+  return await verifySecureId(event, secureId, sourceIP, {
+    requireToken: false,
+  });
 });

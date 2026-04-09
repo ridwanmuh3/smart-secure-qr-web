@@ -47,26 +47,14 @@ export function useVerifier() {
   }
 
   async function verifyFromData(qrData: string) {
-    isVerifying.value = true
-    error.value = ''
-    try {
-      // Parse secure_id from QR data
-      let secureId = qrData
-      const urlMatch = qrData.match(/\/(?:verify|r)\/([0-9a-f-]{36})/i)
-      if (urlMatch) secureId = urlMatch[1]
+    // Camera mode now follows URL-based token flow:
+    // scan -> /r/:id -> /verify/:id?token=... -> one-time token validation.
+    if (qrData.startsWith('http://') || qrData.startsWith('https://')) {
+      await navigateTo(qrData, { external: true })
+      return
+    }
 
-      const res = await $fetch<{ success: boolean; data: VerificationResult }>('/api/verifier/verify', {
-        method: 'POST',
-        body: { secure_id: secureId },
-      })
-      verificationResult.value = res.data
-    }
-    catch (e: any) {
-      error.value = e.data?.message || e.statusMessage || 'Failed to verify QR code'
-    }
-    finally {
-      isVerifying.value = false
-    }
+    error.value = 'Invalid QR payload. Please scan the original document QR URL.'
   }
 
   function reset() {

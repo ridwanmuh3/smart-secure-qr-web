@@ -53,7 +53,7 @@ Run the migration SQL in your Supabase Dashboard **SQL Editor**:
 2. Paste the contents of [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql)
 3. Click **Run**
 
-This creates the `key_pairs`, `qr_payloads`, and `scan_logs` tables with RLS policies.
+This creates the `key_pairs`, `qr_payloads`, `scan_logs`, and `verification_tokens` tables with RLS policies.
 
 ## Development
 
@@ -87,11 +87,11 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 ### Verification Flow
 
-1. QR code scans → redirects to `/verify/:id`
-2. **Replay attack check** — rate limit per IP per QR (>10 req/min → blocked)
-3. Scan logged with timestamp and source IP
-4. Server retrieves the cryptographic payload from Supabase
-5. **QR cloning detection** — unique IP count ≥ 3 → cloning warning
+1. QR code scans → hits `/r/:id`
+2. Redirect service mints a **short-lived one-time token** and redirects to `/verify/:id?token=...`
+3. Verification endpoint atomically consumes the token (replay of same token is blocked)
+4. Scan logged with timestamp and source IP
+5. Server retrieves the cryptographic payload from Supabase
 6. Checks temporal validity (not-yet-valid / expired)
 7. Verifies outer ECDSA P-256 signature
 8. Decrypts time-locked inner payload via Drand
@@ -102,8 +102,8 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 | Attack | Result | Mechanism |
 | --- | --- | --- |
-| **QR Cloning** | Detection Success | Scan logging with source IP; unique IP count ≥ 3 triggers cloning warning |
-| **Replay Attack** | Blocked | Rate limiting: >10 requests/min from same IP per QR → `replay_blocked` |
+| **QR Cloning / URL Forwarding** | Mitigated | Short-lived one-time token issued per scan, consumed atomically |
+| **Replay Attack** | Blocked | Reuse of consumed/expired token is rejected (`replay_blocked`) |
 | **Tampering** | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison |
 | **Early Access** | Denied | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption |
 | **Expired Access** | Rejected | Temporal check (`now > valid_until`) → access rejected |

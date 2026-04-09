@@ -8,6 +8,7 @@
 
   const route = useRoute()
   const secureId = route.params.id as string
+  const routeToken = computed(() => String(route.query.token || ''))
 
   const isLoading = ref(true)
   const result = ref<VerificationResult | null>(null)
@@ -17,7 +18,10 @@
     try {
       const res = await $fetch<{ success: boolean; data: VerificationResult }>('/api/verifier/verify', {
         method: 'POST',
-        body: { secure_id: secureId },
+        body: {
+          secure_id: secureId,
+          token: routeToken.value,
+        },
       })
       result.value = res.data
     }
@@ -95,15 +99,8 @@
           <p :class="statusConfig.text" class="text-sm mt-1.5 opacity-80">{{ result.message }}</p>
         </div>
 
-        <!-- QR Cloning Detection Warning -->
-        <div v-if="result.cloning_suspected"
-          class="p-3.5 bg-orange-50 border border-orange-300 rounded-xl text-sm text-orange-800 text-center font-medium">
-          <Icon icon="lucide:copy-check" class="inline w-4 h-4 mr-1" />
-          QR cloning detected — scanned from {{ result.unique_ip_count }} unique sources ({{ result.scan_count }} total scans)
-        </div>
-
         <!-- High scan count warning -->
-        <div v-else-if="result.scan_count && result.scan_count > 5"
+        <div v-if="result.scan_count && result.scan_count > 5"
           class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700 text-center font-medium">
           <Icon icon="lucide:alert-triangle" class="inline w-4 h-4 mr-1" />
           Scanned {{ result.scan_count }} times
@@ -127,8 +124,6 @@
                 result.document_hash }}</span></div>
           <div v-if="result.scan_count" class="flex justify-between"><span class="text-gray-500">Total Scans</span><span
               class="text-gray-700">{{ result.scan_count }}</span></div>
-          <div v-if="result.unique_ip_count" class="flex justify-between"><span class="text-gray-500">Unique Sources</span><span
-              :class="result.cloning_suspected ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.unique_ip_count }}</span></div>
         </div>
       </div>
 
