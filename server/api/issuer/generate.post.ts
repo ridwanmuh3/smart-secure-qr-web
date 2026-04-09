@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!validFrom || !validUntil) return fail('valid_from and valid_until are required')
   if (!fileField?.data) return fail('File is required')
 
-  const fileData = fileField.data
+  const fileData = Buffer.from(fileField.data)
   const fileName = fileField.filename || 'unknown'
   const isPdf = fileName.toLowerCase().endsWith('.pdf')
 
@@ -40,15 +40,41 @@ export default defineEventHandler(async (event) => {
   if (keyErr || !keyRow) return fail('Key pair not found', 404)
   if (!keyRow.private_key) return fail('Key pair has no private key')
 
-  // 1. Hash document (SHA3-256)
-  const documentHash = hashSHA3(Buffer.from(fileData))
+  const secureId = crypto.randomUUID()
+  const baseUrl = process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin
+  const qrContent = `${baseUrl}/r/${secureId}`
+  const qrBase64 = await generateQRBase64(qrContent)
+
+  // Build the final document bytes first (for PDF this includes embedded QR + metadata).
+  // The stored/signed hash must match what verifier uploads later.
+  let documentBytes: Buffer = Buffer.from(fileData)
+  let signedPdfBase64: string | null = null
+  if (isPdf) {
+    try {
+      const qrPng = await generateQRBuffer(qrContent)
+      const embeddedPdf = await embedQRInPDF(fileData, qrPng, {
+        position: qrPosition,
+        page: qrPage,
+        sizeMM: qrSize,
+        secureId,
+      })
+      // Normalize to a plain Buffer type expected by TS in this file.
+      documentBytes = Buffer.from(embeddedPdf)
+      signedPdfBase64 = documentBytes.toString('base64')
+    }
+    catch (e: any) {
+      console.error('PDF embed error:', e.message)
+    }
+  }
+
+  // 1. Hash final document (SHA3-256)
+  const documentHash = hashSHA3(documentBytes)
 
   // 2. Inner signature: sign the hash
   const hashBytes = Buffer.from(documentHash, 'hex')
   const innerSig = sign(keyRow.private_key, hashBytes)
 
   // 3. Build inner payload: UUID(16) + Hash(32) + SigLen(2) + InnerSig(variable) + FileName
-  const secureId = crypto.randomUUID()
   const uuidBytes = Buffer.from(secureId.replace(/-/g, ''), 'hex')
   const sigLenBuf = Buffer.alloc(2)
   sigLenBuf.writeUInt16BE(innerSig.length)
@@ -77,7 +103,7 @@ export default defineEventHandler(async (event) => {
     secure_id: secureId,
     document_hash: documentHash,
     file_name: fileName,
-    file_size: fileData.length,
+    file_size: documentBytes.length,
     encrypted_payload: encryptResult.ciphertext,
     outer_signature: outerSig.toString('base64'),
     timestamp,
@@ -90,36 +116,13 @@ export default defineEventHandler(async (event) => {
 
   if (insertErr) return fail(insertErr.message)
 
-  // 7. Generate QR code (content = verification URL with redirect)
-  const baseUrl = process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin
-  const qrContent = `${baseUrl}/r/${secureId}`
-  const qrBase64 = await generateQRBase64(qrContent)
-
-  // 8. Embed in PDF if applicable
-  let signedPdfBase64: string | null = null
-  if (isPdf) {
-    try {
-      const qrPng = await generateQRBuffer(qrContent)
-      const signedPdf = await embedQRInPDF(Buffer.from(fileData), qrPng, {
-        position: qrPosition,
-        page: qrPage,
-        sizeMM: qrSize,
-        secureId,
-      })
-      signedPdfBase64 = signedPdf.toString('base64')
-    }
-    catch (e: any) {
-      console.error('PDF embed error:', e.message)
-    }
-  }
-
   return ok({
     secure_id: secureId,
     qr_code_base64: qrBase64,
     signed_pdf_base64: signedPdfBase64,
     document_hash: documentHash,
     file_name: fileName,
-    file_size: fileData.length,
+    file_size: documentBytes.length,
     is_pdf: isPdf,
     public_key: keyRow.public_key,
   })

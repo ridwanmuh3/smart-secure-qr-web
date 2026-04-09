@@ -40,7 +40,7 @@
 
   const tabs = [
     { key: 'document', label: 'Upload Document', icon: 'lucide:file-text' },
-    { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
+    // { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
     { key: 'camera', label: 'Camera Scan', icon: 'lucide:camera' },
   ] as const
 </script>
@@ -105,7 +105,7 @@
           </div>
 
           <!-- Image tab -->
-          <div v-show="activeTab === 'image'" class="text-center py-12">
+          <!-- <div v-show="activeTab === 'image'" class="text-center py-12">
             <div class="w-20 h-20 rounded-2xl bg-emerald-50 flex items-center justify-center mx-auto mb-5">
               <Icon icon="lucide:scan-line" class="w-10 h-10 text-emerald-500" />
             </div>
@@ -117,6 +117,7 @@
               Select QR Image
             </button>
           </div>
+           -->
 
           <!-- Camera tab — v-if ensures scanner mounts/unmounts with camera -->
           <div v-if="isCameraActive">
