@@ -1,6 +1,6 @@
-import { serverSupabaseClient } from '#supabase/server'
 import { importPublicKeyPEM, importPrivateKeyPEM, computeFingerprint } from '~~/server/utils/crypto'
 import { requireUserId } from '~~/server/utils/auth'
+import { getSupabaseClient } from '~~/server/utils/supabase'
 
 export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event)
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   const fingerprint = computeFingerprint(publicKeyB64)
 
-  const client = await serverSupabaseClient(event)
+  const client = await getSupabaseClient(event)
 
   // Allow one active key per user by revoking existing active key.
   await client

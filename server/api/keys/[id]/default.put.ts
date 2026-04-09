@@ -1,12 +1,12 @@
-import { serverSupabaseClient } from '#supabase/server'
 import { requireUserId } from '~~/server/utils/auth'
+import { getSupabaseClient } from '~~/server/utils/supabase'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')
   const userId = await requireUserId(event)
 
-  const client = await serverSupabaseClient(event)
+  const client = await getSupabaseClient(event)
 
   // Clear all defaults
   await client

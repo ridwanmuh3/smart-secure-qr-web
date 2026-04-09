@@ -1,10 +1,10 @@
 import crypto from 'node:crypto'
-import { serverSupabaseClient } from '#supabase/server'
 import { hashSHA3, sign } from '~~/server/utils/crypto'
 import { tlockEncrypt } from '~~/server/utils/tlock'
 import { generateQRBase64, generateQRBuffer } from '~~/server/utils/qr'
 import { embedQRInPDF } from '~~/server/utils/pdf'
 import { requireUserId } from '~~/server/utils/auth'
+import { getSupabaseClient } from '~~/server/utils/supabase'
 
 export default defineEventHandler(async (event) => {
   const maxUploadBytes = 20 * 1024 * 1024 // 20MB
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Get key pair from Supabase
-  const client = await serverSupabaseClient(event)
+  const client = await getSupabaseClient(event)
   const { data: keyRow, error: keyErr } = await client
     .from('key_pairs')
     .select('public_key, private_key')

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
-import { serverSupabaseClient, serverSupabaseUser } from '#supabase/server'
 import { isValidUuid } from '~~/server/utils/security'
+import { getSupabaseClient, getSupabaseUser } from '~~/server/utils/supabase'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -8,13 +8,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid ID' })
   }
 
-  const user = await serverSupabaseUser(event)
+  const user = await getSupabaseUser(event)
   if (!user?.id) {
     const redirect = encodeURIComponent(`/r/${id}`)
     return sendRedirect(event, `/login?redirect=${redirect}`, 302)
   }
 
-  const client = await serverSupabaseClient(event)
+  const client = await getSupabaseClient(event)
   const { data: payload } = await client
     .from('qr_payloads')
     .select('secure_id')

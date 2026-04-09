@@ -1,9 +1,9 @@
 import crypto from 'node:crypto'
-import { serverSupabaseClient } from '#supabase/server'
 import { verify as ecdsaVerify } from '~~/server/utils/crypto'
 import { tlockDecrypt } from '~~/server/utils/tlock'
 import { requireUserId } from '~~/server/utils/auth'
 import { isValidToken, isValidUuid } from '~~/server/utils/security'
+import { getSupabaseClient } from '~~/server/utils/supabase'
 import type { VerificationResult } from '#shared/types'
 
 export default defineEventHandler(async (event) => {
@@ -47,7 +47,7 @@ export async function verifySecureId(
   options: VerifySecureIdOptions = {},
 ) {
   await requireUserId(event)
-  const client = await serverSupabaseClient(event)
+  const client = await getSupabaseClient(event)
   const requireToken = options.requireToken ?? true
 
   // Get payload
