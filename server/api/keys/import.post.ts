@@ -16,7 +16,9 @@ export default defineEventHandler(async (event) => {
   const userId = await requireUserId(event)
 
   if (!name) return fail('Key name is required')
+  if (name.length > 80) return fail('Key name too long (max 80 chars)', 422)
   if (!pem) return fail('PEM file is required')
+  if (pem.length > 20000) return fail('PEM payload too large', 413)
 
   let publicKeyB64: string
   let privateKeyB64: string | null = null

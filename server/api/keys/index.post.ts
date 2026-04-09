@@ -6,6 +6,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const name = body?.name?.trim()
   if (!name) return fail('Key name is required')
+  if (name.length > 80) return fail('Key name too long (max 80 chars)', 422)
   const userId = await requireUserId(event)
 
   const keys = generateKeyPair()

@@ -11,8 +11,17 @@ const supabase = useSupabaseClient()
 const isLoading = ref(false)
 const error = ref('')
 
+function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
+  if (typeof value !== 'string') return fallback
+  const candidate = value.trim()
+  if (!candidate.startsWith('/')) return fallback
+  if (candidate.startsWith('//')) return fallback
+  if (candidate.includes('://')) return fallback
+  return candidate
+}
+
 if (user.value) {
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/issuer'
+  const redirect = getSafeRedirectPath(route.query.redirect, '/issuer')
   await navigateTo(redirect, { replace: true })
 }
 
@@ -20,7 +29,7 @@ async function loginWithGoogle() {
   isLoading.value = true
   error.value = ''
   try {
-    const target = typeof route.query.redirect === 'string' ? route.query.redirect : '/issuer'
+    const target = getSafeRedirectPath(route.query.redirect, '/issuer')
     const redirectTo = `${window.location.origin}/oauth/google?redirect=${encodeURIComponent(target)}`
     const { error: signInError } = await supabase.auth.signInWithOAuth({
       provider: 'google',

@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import { serverSupabaseClient } from '#supabase/server'
 import { verify as ecdsaVerify } from '~~/server/utils/crypto'
 import { tlockDecrypt } from '~~/server/utils/tlock'
+import { requireUserId } from '~~/server/utils/auth'
+import { isValidToken, isValidUuid } from '~~/server/utils/security'
 import type { VerificationResult } from '#shared/types'
 
 export default defineEventHandler(async (event) => {
@@ -26,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const uuidMatch = secureId.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i)
   if (uuidMatch) secureId = uuidMatch[1]
 
-  if (!secureId) return fail('secure_id is required')
+  if (!secureId || !isValidUuid(secureId)) return fail('secure_id is invalid')
 
   const sourceIP = getClientIP(event)
   return await verifySecureId(event, secureId, sourceIP, { token })
@@ -44,6 +46,7 @@ export async function verifySecureId(
   sourceIP: string,
   options: VerifySecureIdOptions = {},
 ) {
+  await requireUserId(event)
   const client = await serverSupabaseClient(event)
   const requireToken = options.requireToken ?? true
 
@@ -78,7 +81,7 @@ export async function verifySecureId(
   // One-time token validation for URL-based scans (replay/cloning mitigation).
   if (requireToken) {
     const token = options.token?.trim() || ''
-    if (!token) {
+    if (!token || !isValidToken(token)) {
       return ok<VerificationResult>({
         status: 'replay_blocked',
         message: 'Verification token is required. Please rescan the QR code.',

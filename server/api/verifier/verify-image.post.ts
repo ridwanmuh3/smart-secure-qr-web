@@ -1,10 +1,13 @@
 import { readQRFromImage } from "~~/server/utils/qr";
 import { verifySecureId } from "~~/server/api/verifier/verify.post";
+import { isValidUuid } from "~~/server/utils/security";
 
 export default defineEventHandler(async (event) => {
+  const maxUploadBytes = 10 * 1024 * 1024; // 10MB
   const formData = await readMultipartFormData(event);
   const fileField = formData?.find((f) => f.name === "file");
   if (!fileField?.data) return fail("Image file is required");
+  if (fileField.data.length > maxUploadBytes) return fail("Image too large (max 10MB)", 413);
   const fileBuffer = Buffer.from(fileField.data);
 
   const qrData = await readQRFromImage(fileBuffer);
@@ -17,7 +20,8 @@ export default defineEventHandler(async (event) => {
   const uuidMatch = secureId.match(
     /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
   );
-  if (uuidMatch) secureId = uuidMatch[1];
+  if (uuidMatch?.[1]) secureId = uuidMatch[1];
+  if (!isValidUuid(secureId)) return fail("QR payload is invalid", 422);
 
   const sourceIP = getClientIP(event);
   return await verifySecureId(event, secureId, sourceIP, {

@@ -7,6 +7,7 @@ import { embedQRInPDF } from '~~/server/utils/pdf'
 import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
+  const maxUploadBytes = 20 * 1024 * 1024 // 20MB
   const formData = await readMultipartFormData(event)
   if (!formData) return fail('Multipart form data required')
 
@@ -25,11 +26,22 @@ export default defineEventHandler(async (event) => {
   if (!keyPairId) return fail('key_pair_id is required')
   if (!validFrom || !validUntil) return fail('valid_from and valid_until are required')
   if (!fileField?.data) return fail('File is required')
+  if (fileField.data.length > maxUploadBytes) return fail('File too large (max 20MB)', 413)
 
   const fileData = Buffer.from(fileField.data)
   const fileName = fileField.filename || 'unknown'
   const isPdf = fileName.toLowerCase().endsWith('.pdf')
   const userId = await requireUserId(event)
+  const validFromDate = new Date(validFrom)
+  const validUntilDate = new Date(validUntil)
+  if (Number.isNaN(validFromDate.getTime()) || Number.isNaN(validUntilDate.getTime())) {
+    return fail('Invalid validity date format', 422)
+  }
+  if (validUntilDate <= validFromDate) return fail('valid_until must be after valid_from', 422)
+  const maxWindowMs = 1000 * 60 * 60 * 24 * 365 // 1 year
+  if ((validUntilDate.getTime() - validFromDate.getTime()) > maxWindowMs) {
+    return fail('Validity window too long (max 1 year)', 422)
+  }
 
   // Get key pair from Supabase
   const client = await serverSupabaseClient(event)
@@ -91,7 +103,6 @@ export default defineEventHandler(async (event) => {
   ])
 
   // 4. Time-lock encrypt inner payload (unlocks at valid_from)
-  const validFromDate = new Date(validFrom)
   const encryptResult = await tlockEncrypt(innerPayload, validFromDate)
 
   // 5. Outer signature: sign(timestamp + encrypted_payload)
@@ -116,7 +127,7 @@ export default defineEventHandler(async (event) => {
     issuer_id: issuerId,
     metadata,
     valid_from: validFromDate.toISOString(),
-    valid_until: new Date(validUntil).toISOString(),
+    valid_until: validUntilDate.toISOString(),
   })
 
   if (insertErr) return fail(insertErr.message)

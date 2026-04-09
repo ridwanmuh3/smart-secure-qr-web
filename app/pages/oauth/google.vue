@@ -9,6 +9,15 @@ const route = useRoute()
 const supabase = useSupabaseClient()
 const error = ref('')
 
+function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
+  if (typeof value !== 'string') return fallback
+  const candidate = value.trim()
+  if (!candidate.startsWith('/')) return fallback
+  if (candidate.startsWith('//')) return fallback
+  if (candidate.includes('://')) return fallback
+  return candidate
+}
+
 onMounted(async () => {
   try {
     const code = route.query.code
@@ -17,7 +26,7 @@ onMounted(async () => {
       if (exchangeError) throw exchangeError
     }
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/issuer'
+    const redirect = getSafeRedirectPath(route.query.redirect, '/issuer')
     await navigateTo(redirect, { replace: true })
   }
   catch (e: any) {

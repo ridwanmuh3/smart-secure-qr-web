@@ -1,10 +1,17 @@
 import crypto from 'node:crypto'
-import { serverSupabaseClient } from '#supabase/server'
+import { serverSupabaseClient, serverSupabaseUser } from '#supabase/server'
+import { isValidUuid } from '~~/server/utils/security'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
-  if (!id) {
-    throw createError({ statusCode: 400, statusMessage: 'Missing ID' })
+  if (!id || !isValidUuid(id)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid ID' })
+  }
+
+  const user = await serverSupabaseUser(event)
+  if (!user?.id) {
+    const redirect = encodeURIComponent(`/r/${id}`)
+    return sendRedirect(event, `/login?redirect=${redirect}`, 302)
   }
 
   const client = await serverSupabaseClient(event)
@@ -31,6 +38,12 @@ export default defineEventHandler(async (event) => {
     expires_at: expiresAt,
     source_ip: sourceIP,
   })
+
+  // Keep token table compact and reduce stale-token replay window.
+  await client
+    .from('verification_tokens')
+    .delete()
+    .lt('expires_at', new Date(Date.now() - 60_000).toISOString())
 
   return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(rawToken)}`, 302)
 })
