@@ -35,7 +35,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to delete key'
+      error.value = e.data?.message || 'Failed to revoke key'
     }
   }
 

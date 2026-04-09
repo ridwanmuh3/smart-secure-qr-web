@@ -2,11 +2,13 @@
 
 export interface KeyPairRow {
   id: string
+  owner_id?: string
   name: string
   public_key: string      // base64
   private_key: string | null // base64
   fingerprint: string
   is_default: boolean
+  revoked_at?: string | null
   created_at: string
 }
 
@@ -46,6 +48,7 @@ export interface KeyPairInfo {
   fingerprint: string
   is_default: boolean
   has_private_key: boolean
+  revoked_at?: string | null
   created_at: string
 }
 

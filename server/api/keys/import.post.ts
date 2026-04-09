@@ -1,5 +1,6 @@
 import { serverSupabaseClient } from '#supabase/server'
 import { importPublicKeyPEM, importPrivateKeyPEM, computeFingerprint } from '~~/server/utils/crypto'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event)
@@ -12,6 +13,7 @@ export default defineEventHandler(async (event) => {
   const name = nameField?.data?.toString().trim()
   const keyType = typeField?.data?.toString() || 'public'
   const pem = fileField?.data?.toString()
+  const userId = await requireUserId(event)
 
   if (!name) return fail('Key name is required')
   if (!pem) return fail('PEM file is required')
@@ -32,6 +34,14 @@ export default defineEventHandler(async (event) => {
   const fingerprint = computeFingerprint(publicKeyB64)
 
   const client = await serverSupabaseClient(event)
+
+  // Allow one active key per user by revoking existing active key.
+  await client
+    .from('key_pairs')
+    .update({ revoked_at: new Date().toISOString(), is_default: false, revoked_reason: 'rotated' })
+    .eq('owner_id', userId)
+    .is('revoked_at', null)
+
   const { data, error } = await client
     .from('key_pairs')
     .insert({
@@ -39,6 +49,8 @@ export default defineEventHandler(async (event) => {
       public_key: publicKeyB64,
       private_key: privateKeyB64,
       fingerprint,
+      owner_id: userId,
+      is_default: true,
     })
     .select('id, name, fingerprint, is_default, created_at')
     .single()

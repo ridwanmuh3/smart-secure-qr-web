@@ -1,15 +1,18 @@
 import { serverSupabaseClient } from '#supabase/server'
 import { privateKeyToPEM } from '~~/server/utils/crypto'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')
+  const userId = await requireUserId(event)
 
   const client = await serverSupabaseClient(event)
   const { data, error } = await client
     .from('key_pairs')
     .select('private_key, name')
     .eq('id', id)
+    .eq('owner_id', userId)
     .single()
 
   if (error || !data) return fail('Key not found', 404)

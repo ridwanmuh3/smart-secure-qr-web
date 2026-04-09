@@ -4,6 +4,7 @@ import { hashSHA3, sign } from '~~/server/utils/crypto'
 import { tlockEncrypt } from '~~/server/utils/tlock'
 import { generateQRBase64, generateQRBuffer } from '~~/server/utils/qr'
 import { embedQRInPDF } from '~~/server/utils/pdf'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event)
@@ -28,6 +29,7 @@ export default defineEventHandler(async (event) => {
   const fileData = Buffer.from(fileField.data)
   const fileName = fileField.filename || 'unknown'
   const isPdf = fileName.toLowerCase().endsWith('.pdf')
+  const userId = await requireUserId(event)
 
   // Get key pair from Supabase
   const client = await serverSupabaseClient(event)
@@ -35,6 +37,8 @@ export default defineEventHandler(async (event) => {
     .from('key_pairs')
     .select('public_key, private_key')
     .eq('id', keyPairId)
+    .eq('owner_id', userId)
+    .is('revoked_at', null)
     .single()
 
   if (keyErr || !keyRow) return fail('Key pair not found', 404)
@@ -108,6 +112,7 @@ export default defineEventHandler(async (event) => {
     outer_signature: outerSig.toString('base64'),
     timestamp,
     key_pair_id: keyPairId,
+    owner_id: userId,
     issuer_id: issuerId,
     metadata,
     valid_from: validFromDate.toISOString(),

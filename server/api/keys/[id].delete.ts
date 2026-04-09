@@ -1,12 +1,19 @@
 import { serverSupabaseClient } from '#supabase/server'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')
+  const userId = await requireUserId(event)
 
   const client = await serverSupabaseClient(event)
-  const { error } = await client.from('key_pairs').delete().eq('id', id)
+  const { error } = await client
+    .from('key_pairs')
+    .update({ revoked_at: new Date().toISOString(), is_default: false, revoked_reason: 'revoked' })
+    .eq('id', id)
+    .eq('owner_id', userId)
+    .is('revoked_at', null)
   if (error) return fail(error.message)
 
-  return ok({ deleted: true })
+  return ok({ revoked: true })
 })

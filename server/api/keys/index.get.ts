@@ -1,11 +1,14 @@
 import { serverSupabaseClient } from '#supabase/server'
 import type { KeyPairRow } from '#shared/types'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const client = await serverSupabaseClient(event)
   const { data, error } = await client
     .from('key_pairs')
-    .select('id, name, fingerprint, is_default, private_key, created_at')
+    .select('id, name, fingerprint, is_default, private_key, created_at, revoked_at')
+    .eq('owner_id', userId)
     .order('created_at', { ascending: false })
 
   if (error) return fail(error.message)
@@ -18,6 +21,7 @@ export default defineEventHandler(async (event) => {
       is_default: k.is_default,
       has_private_key: !!k.private_key,
       created_at: k.created_at,
+      revoked_at: k.revoked_at || null,
     })),
   )
 })

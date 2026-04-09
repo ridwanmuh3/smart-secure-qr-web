@@ -1,10 +1,21 @@
 import { serverSupabaseClient } from '#supabase/server'
+import { requireUserId } from '~~/server/utils/auth'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Secure ID required')
+  const userId = await requireUserId(event)
 
   const client = await serverSupabaseClient(event)
+  const { data: payload } = await client
+    .from('qr_payloads')
+    .select('secure_id')
+    .eq('secure_id', id)
+    .eq('owner_id', userId)
+    .maybeSingle()
+
+  if (!payload) return fail('Document not found', 404)
+
   const { data, error } = await client
     .from('scan_logs')
     .select('id, secure_id, scanned_at, source_ip')

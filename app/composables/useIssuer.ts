@@ -57,8 +57,9 @@ export function useIssuer() {
       const res = await $fetch<{ success: boolean; data: KeyPairInfo[] }>(
         "/api/keys",
       );
-      keys.value = res.data;
-      const defaultKey = res.data.find(
+      const activeKeys = res.data.filter((k) => !k.revoked_at);
+      keys.value = activeKeys;
+      const defaultKey = activeKeys.find(
         (k) => k.is_default && k.has_private_key,
       );
       if (defaultKey && !selectedKeyId.value) {

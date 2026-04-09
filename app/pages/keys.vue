@@ -106,6 +106,8 @@
               <span class="font-semibold text-gray-900 text-sm">{{ key.name }}</span>
               <span v-if="key.is_default"
                 class="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-700 font-medium">Default</span>
+              <span v-if="key.revoked_at"
+                class="px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-700 font-medium">Revoked</span>
               <span class="px-2 py-0.5 text-xs rounded-full font-medium"
                 :class="key.has_private_key ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-500'">
                 {{ key.has_private_key ? 'Full Key' : 'Public Key' }}
@@ -116,7 +118,7 @@
             </p>
           </div>
           <div class="flex gap-1">
-            <button v-if="!key.is_default"
+            <button v-if="!key.is_default && !key.revoked_at"
               class="p-2 text-gray-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
               title="Set default" @click="setDefault(key.id)">
               <Icon icon="lucide:star" class="w-4 h-4" />
@@ -126,14 +128,14 @@
               title="Export public" @click="exportKey(key.id)">
               <Icon icon="lucide:download" class="w-4 h-4" />
             </button>
-            <button v-if="key.has_private_key"
+            <button v-if="key.has_private_key && !key.revoked_at"
               class="p-2 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors cursor-pointer"
               title="Export private" @click="exportPrivate(key.id)">
               <Icon icon="lucide:shield" class="w-4 h-4" />
             </button>
-            <button
+            <button v-if="!key.revoked_at"
               class="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
-              title="Delete" @click="deleteKey(key.id)">
+              title="Revoke" @click="deleteKey(key.id)">
               <Icon icon="lucide:trash-2" class="w-4 h-4" />
             </button>
           </div>
