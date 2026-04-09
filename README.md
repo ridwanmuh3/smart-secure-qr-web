@@ -53,7 +53,7 @@ Run the migration SQL in your Supabase Dashboard **SQL Editor**:
 2. Paste the contents of [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql)
 3. Click **Run**
 
-This creates the `key_pairs`, `qr_payloads`, `scan_logs`, and `verification_tokens` tables with RLS policies.
+This creates the `key_pairs`, `qr_payloads`, and `scan_logs` tables with RLS policies.
 
 ## Development
 
@@ -87,11 +87,11 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 ### Verification Flow
 
-1. QR code scans → hits `/r/:id`
-2. Redirect service mints a **short-lived one-time token** and redirects to `/verify/:id?token=...`
-3. Verification endpoint atomically consumes the token (replay of same token is blocked)
-4. Scan logged with timestamp and source IP
-5. Server retrieves the cryptographic payload from Supabase
+1. QR code scans → redirects to `/verify/:id`
+2. **Replay attack check** — rate limit per IP per QR (>10 req/min → blocked)
+3. Scan logged with timestamp and source IP
+4. Server retrieves the cryptographic payload from Supabase
+5. **QR cloning detection** — unique IP count ≥ 3 → cloning warning
 6. Checks temporal validity (not-yet-valid / expired)
 7. Verifies outer ECDSA P-256 signature
 8. Decrypts time-locked inner payload via Drand
@@ -102,31 +102,13 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 | Attack | Result | Mechanism |
 | --- | --- | --- |
-| **QR Cloning / URL Forwarding** | Mitigated | Short-lived one-time token issued per scan, consumed atomically |
-| **Replay Attack** | Blocked | Reuse of consumed/expired token is rejected (`replay_blocked`) |
+| **QR Cloning** | Detection Success | Scan logging with source IP; unique IP count ≥ 3 triggers cloning warning |
+| **Replay Attack** | Blocked | Rate limiting: >10 requests/min from same IP per QR → `replay_blocked` |
 | **Tampering** | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison |
 | **Early Access** | Denied | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption |
 | **Expired Access** | Rejected | Temporal check (`now > valid_until`) → access rejected |
 
 ## Performance Benchmark
-
-### Primitive-Level Benchmark
-
-Each cryptographic primitive invoked in isolation. **N=100 iterations** against a **1 MB document** using ECDSA P-256 + SHA-256 + Drand tlock.
-
-| Metric                          | N   | Min       | Max      | Avg           |
-| ------------------------------- | --- | --------- | -------- | ------------- |
-| Document Hashing (SHA3-256, 1MB)| 100 | 3.56 ms   | 16.00 ms | 5.38 ms       |
-| ECDSA P-256 Key Generation      | 100 | 0.02 ms   | 0.06 ms  | 0.02 ms       |
-| ECDSA P-256 Sign (inner)        | 100 | 0.05 ms   | 0.13 ms  | 0.06 ms       |
-| ECDSA P-256 Sign (outer)        | 100 | 0.05 ms   | 0.17 ms  | 0.08 ms       |
-| ECDSA P-256 Verify (inner)      | 100 | 0.10 ms   | 0.22 ms  | 0.12 ms       |
-| ECDSA P-256 Verify (outer)      | 100 | 0.10 ms   | 0.52 ms  | 0.13 ms       |
-| QR Code Generation              | 100 | 15.16 ms  | 65.47 ms | 19.79 ms      |
-| Time-Lock Encrypt (Drand)       | 100 | 759.49 ms | 1.944 s  | 827.56 ms     |
-| Time-Lock Decrypt (Drand)       | 100 | 945.40 ms | 1.192 s  | 1.012 s       |
-| **Full QR Generation**          | 100 | 778.95 ms | 1.063 s  | **850.00 ms** |
-| **Full Verification**           | 100 | 952.34 ms | 1.251 s  | **1.010 s**   |
 
 ### Cross-File Benchmark
 
