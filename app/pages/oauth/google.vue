@@ -18,18 +18,31 @@ function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
   return candidate
 }
 
+async function doRedirect() {
+  const stored = sessionStorage.getItem('post_login_redirect')
+  if (stored) sessionStorage.removeItem('post_login_redirect')
+  const redirect = getSafeRedirectPath(stored || route.query.redirect as string, '/issuer')
+  await navigateTo(redirect, { replace: true })
+}
+
 onMounted(async () => {
   try {
-    const code = route.query.code
-    if (typeof code === 'string' && code) {
-      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
-      if (exchangeError) throw exchangeError
+    // @nuxtjs/supabase auto-exchanges the PKCE code via detectSessionInUrl.
+    // Calling exchangeCodeForSession manually would fail (verifier already consumed).
+    // Check if session is already established first.
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session) {
+      await doRedirect()
+      return
     }
 
-    const stored = sessionStorage.getItem('post_login_redirect')
-    if (stored) sessionStorage.removeItem('post_login_redirect')
-    const redirect = getSafeRedirectPath(stored || route.query.redirect, '/issuer')
-    await navigateTo(redirect, { replace: true })
+    // Otherwise wait for SIGNED_IN from the in-progress auto-exchange.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session) {
+        subscription.unsubscribe()
+        await doRedirect()
+      }
+    })
   }
   catch (e: any) {
     error.value = e?.message || 'Failed to complete login'

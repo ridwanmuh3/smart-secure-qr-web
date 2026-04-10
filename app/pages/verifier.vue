@@ -1,48 +1,48 @@
 <script setup lang="ts">
-  import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue'
 
-  const {
-    isVerifying, verificationResult, error, activeTab,
-    verifyFromDocument, verifyFromImage, verifyFromData, reset,
-  } = useVerifier()
+const {
+  isVerifying, verificationResult, error, activeTab,
+  verifyFromDocument, verifyFromImage, verifyFromData, reset,
+} = useVerifier()
 
-  const docInputRef = ref<HTMLInputElement | null>(null)
-  const imgInputRef = ref<HTMLInputElement | null>(null)
+const docInputRef = ref<HTMLInputElement | null>(null)
+const imgInputRef = ref<HTMLInputElement | null>(null)
 
-  // Use a key to force remount the scanner when re-entering camera tab
-  const scannerKey = ref(0)
-  const isCameraActive = computed(() => activeTab.value === 'camera')
+// Use a key to force remount the scanner when re-entering camera tab
+const scannerKey = ref(0)
+const isCameraActive = computed(() => activeTab.value === 'camera')
 
-  watch(activeTab, (_newTab, oldTab) => {
-    // When switching away from camera, increment key so next time it remounts fresh
-    if (oldTab === 'camera') {
-      scannerKey.value++
-    }
-  })
-
-  function handleDocUpload(e: Event) {
-    const target = e.target as HTMLInputElement
-    const file = target.files?.[0]
-    if (file) {
-      verifyFromDocument(file)
-      target.value = ''
-    }
+watch(activeTab, (_newTab, oldTab) => {
+  // When switching away from camera, increment key so next time it remounts fresh
+  if (oldTab === 'camera') {
+    scannerKey.value++
   }
+})
 
-  function handleImgUpload(e: Event) {
-    const target = e.target as HTMLInputElement
-    const file = target.files?.[0]
-    if (file) {
-      verifyFromImage(file)
-      target.value = ''
-    }
+function handleDocUpload(e: Event) {
+  const target = e.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (file) {
+    verifyFromDocument(file)
+    target.value = ''
   }
+}
 
-  const tabs = [
-    { key: 'document', label: 'Upload Document', icon: 'lucide:file-text' },
-    // { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
-    { key: 'camera', label: 'Camera Scan', icon: 'lucide:camera' },
-  ] as const
+function handleImgUpload(e: Event) {
+  const target = e.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (file) {
+    verifyFromImage(file)
+    target.value = ''
+  }
+}
+
+const tabs = [
+  { key: 'document', label: 'Upload Document', icon: 'lucide:file-text' },
+  // { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
+  { key: 'camera', label: 'Camera Scan', icon: 'lucide:camera' },
+] as const
 </script>
 
 <template>

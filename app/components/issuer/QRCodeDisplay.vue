@@ -1,43 +1,43 @@
 <script setup lang="ts">
-  import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue'
 
-  const props = defineProps<{
-    qrBase64: string
-    signedPdfBase64?: string | null
-    secureId: string
-    documentHash: string
-    fileName: string
-    validFrom: string
-    validUntil: string
-    isPdf?: boolean
-  }>()
+const props = defineProps<{
+  qrBase64: string
+  signedPdfBase64?: string | null
+  secureId: string
+  documentHash: string
+  fileName: string
+  validFrom: string
+  validUntil: string
+  isPdf?: boolean
+}>()
 
-  const emit = defineEmits<{
-    save: []
-    savePdf: []
-    reset: []
-  }>()
+const emit = defineEmits<{
+  save: []
+  savePdf: []
+  reset: []
+}>()
 
-  const pdfUrl = computed(() => {
-    if (!props.signedPdfBase64) return ''
-    try {
-      const bytes = Uint8Array.from(atob(props.signedPdfBase64), c => c.charCodeAt(0))
-      const blob = new Blob([bytes], { type: 'application/pdf' })
-      return URL.createObjectURL(blob)
-    }
-    catch { return '' }
-  })
-
-  function formatDate(d: string) {
-    try {
-      return new Date(d).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })
-    }
-    catch { return d }
+const pdfUrl = computed(() => {
+  if (!props.signedPdfBase64) return ''
+  try {
+    const bytes = Uint8Array.from(atob(props.signedPdfBase64), c => c.charCodeAt(0))
+    const blob = new Blob([bytes], { type: 'application/pdf' })
+    return URL.createObjectURL(blob)
   }
+  catch { return '' }
+})
 
-  onUnmounted(() => {
-    if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value)
-  })
+function formatDate(d: string) {
+  try {
+    return new Date(d).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })
+  }
+  catch { return d }
+}
+
+onUnmounted(() => {
+  if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value)
+})
 </script>
 
 <template>
@@ -73,13 +73,13 @@
         <Icon icon="lucide:download" class="w-4 h-4" />
         Download Signed PDF
       </button>
-      <button
+      <!-- <button
         class="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-xl transition-all duration-200 cursor-pointer"
         :class="pdfUrl ? 'border border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm shadow-emerald-200'"
         @click="emit('save')">
         <Icon icon="lucide:download" class="w-4 h-4" />
         Save QR Image
-      </button>
+      </button> -->
       <button
         class="flex items-center gap-2 px-6 py-2.5 border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 text-sm font-medium transition-all duration-200 cursor-pointer"
         @click="emit('reset')">

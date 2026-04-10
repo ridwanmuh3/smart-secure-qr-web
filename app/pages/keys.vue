@@ -1,45 +1,45 @@
 <script setup lang="ts">
-  import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue'
 
-  const {
-    keys, isLoading, error,
-    loadKeys, generateKey, deleteKey, setDefault,
-    exportKey, exportPrivate, importKey,
-  } = useKeyManagement()
+const {
+  keys, isLoading, error,
+  loadKeys, generateKey, deleteKey, setDefault,
+  exportKey, exportPrivate, importKey,
+} = useKeyManagement()
 
-  const showGenDialog = ref(false)
-  const showImportDialog = ref(false)
-  const newKeyName = ref('')
-  const importKeyName = ref('')
-  const importType = ref<'public' | 'secret'>('public')
-  const importFile = ref<File | null>(null)
+const showGenDialog = ref(false)
+const showImportDialog = ref(false)
+const newKeyName = ref('')
+const importKeyName = ref('')
+const importType = ref<'public' | 'secret'>('public')
+const importFile = ref<File | null>(null)
 
-  onMounted(() => loadKeys())
+onMounted(() => loadKeys())
 
-  async function handleGenerate() {
-    if (!newKeyName.value.trim()) return
-    await generateKey(newKeyName.value.trim())
-    newKeyName.value = ''
-    showGenDialog.value = false
-  }
+async function handleGenerate() {
+  if (!newKeyName.value.trim()) return
+  await generateKey(newKeyName.value.trim())
+  newKeyName.value = ''
+  showGenDialog.value = false
+}
 
-  async function handleImport() {
-    if (!importKeyName.value.trim() || !importFile.value) return
-    await importKey(importKeyName.value.trim(), importFile.value, importType.value)
-    importKeyName.value = ''
-    importFile.value = null
-    showImportDialog.value = false
-  }
+async function handleImport() {
+  if (!importKeyName.value.trim() || !importFile.value) return
+  await importKey(importKeyName.value.trim(), importFile.value, importType.value)
+  importKeyName.value = ''
+  importFile.value = null
+  showImportDialog.value = false
+}
 
-  function handleImportFile(e: Event) {
-    const target = e.target as HTMLInputElement
-    if (target.files?.[0]) importFile.value = target.files[0]
-  }
+function handleImportFile(e: Event) {
+  const target = e.target as HTMLInputElement
+  if (target.files?.[0]) importFile.value = target.files[0]
+}
 
-  function formatDate(d: string) {
-    try { return new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) }
-    catch { return d }
-  }
+function formatDate(d: string) {
+  try { return new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) }
+  catch { return d }
+}
 </script>
 
 <template>

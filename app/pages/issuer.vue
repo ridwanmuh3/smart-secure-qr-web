@@ -1,14 +1,14 @@
 <script setup lang="ts">
-  import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue'
 
-  const {
-    fileName, fileSize, validFrom, validUntil,
-    selectedKeyId, metadata, issuerID, qrPosition, qrPage, qrSize,
-    isGenerating, result, error, keys, isPDF,
-    setFile, setTimePreset, loadKeys, generateQR, saveQR, savePDF, reset,
-  } = useIssuer()
+const {
+  fileName, fileSize, validFrom, validUntil,
+  selectedKeyId, metadata, issuerID, qrPosition, qrPage, qrSize,
+  isGenerating, result, error, keys, isPDF,
+  setFile, setTimePreset, loadKeys, generateQR, saveQR, savePDF, reset,
+} = useIssuer()
 
-  onMounted(() => loadKeys())
+onMounted(() => loadKeys())
 </script>
 
 <template>
@@ -107,7 +107,7 @@
 
         <!-- Generate button -->
         <button
-          class="w-full py-3.5 bg-emerald-600 text-white rounded-2xl font-semibold hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all duration-200 shadow-sm shadow-emerald-200 hover:shadow-md hover:shadow-emerald-200"
+          class="w-full py-3.5 bg-emerald-600 text-white rounded-2xl font-semibold hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all duration-200 shadow-sm shadow-emerald-200 hover:shadow-md hover:shadow-emerald-200 cursor-pointer"
           :disabled="isGenerating || !fileName || !selectedKeyId || !validFrom || !validUntil" @click="generateQR">
           <Icon v-if="isGenerating" icon="lucide:loader-2" class="w-5 h-5 animate-spin" />
           <Icon v-else icon="lucide:shield-check" class="w-5 h-5" />
