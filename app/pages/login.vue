@@ -8,7 +8,6 @@ definePageMeta({
 const route = useRoute()
 const user = useSupabaseUser()
 const supabase = useSupabaseClient()
-const config = useRuntimeConfig()
 const isLoading = ref(false)
 const error = ref('')
 
@@ -32,8 +31,10 @@ async function loginWithGoogle() {
   try {
     const target = getSafeRedirectPath(route.query.redirect, '/issuer')
     sessionStorage.setItem('post_login_redirect', target)
-    const oauthBase = String(config.public.oauthRedirectBase || 'https://smart-secure-qrcode.netlify.app').replace(/\/+$/, '')
-    const redirectTo = `${oauthBase}/oauth/google`
+    // Always redirect back to the origin the user is currently on.
+    // This means dev (localhost), preview deploys, and prod all "just work",
+    // as long as each origin is in the Supabase Redirect URLs allowlist.
+    const redirectTo = `${window.location.origin}/oauth/google`
     const { error: signInError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo },

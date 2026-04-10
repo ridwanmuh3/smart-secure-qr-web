@@ -29,9 +29,6 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl: process.env.SUPABASE_URL,
       supabaseKey: process.env.SUPABASE_KEY,
-      oauthRedirectBase:
-        process.env.NUXT_PUBLIC_OAUTH_REDIRECT_BASE ||
-        "https://smart-secure-qrcode.netlify.app",
     },
   },
 
