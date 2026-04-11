@@ -110,13 +110,13 @@ export async function verifySecureId(
     if (tokenRow.consumed_at) {
       return ok<VerificationResult>({
         status: "replay_blocked",
-        message: "This token has already been used. Please rescan the QR code.",
+        message: "This token has already been used.",
       });
     }
     if (tokenRow.expires_at <= nowIso) {
       return ok<VerificationResult>({
         status: "replay_blocked",
-        message: "Verification token expired. Please rescan the QR code.",
+        message: "Verification token expired.",
       });
     }
 
@@ -132,7 +132,7 @@ export async function verifySecureId(
     if (!consumeRows?.length) {
       return ok<VerificationResult>({
         status: "replay_blocked",
-        message: "Token is no longer valid. Please rescan the QR code.",
+        message: "Token is no longer valid.",
       });
     }
   }
@@ -154,10 +154,12 @@ export async function verifySecureId(
       .eq("secure_id", secureId);
 
     scanCount = scanRows?.length || 0;
-    const uniqueIPs = new Set(scanRows?.map((r) => r.source_ip).filter(Boolean) || []);
+    const uniqueIPs = new Set(
+      scanRows?.map((r) => r.source_ip).filter(Boolean) || [],
+    );
     uniqueIPCount = uniqueIPs.size;
     // Flag as potential cloning when 3+ distinct sources have scanned the same QR.
-    cloningSuspected = uniqueIPCount >= 3;
+    cloningSuspected = uniqueIPCount >= 2;
   }
 
   const now = new Date();
@@ -270,8 +272,7 @@ export async function verifySecureId(
   if (cloningSuspected) {
     return ok<VerificationResult>({
       status: "cloned",
-      message:
-        `QR code accepted but cloning is suspected — scanned from ${uniqueIPCount} unique sources. This QR may have been duplicated.`,
+      message: `QR code accepted but cloning is suspected — scanned from ${uniqueIPCount} unique sources. This QR may have been duplicated.`,
       ...baseInfo,
     });
   }
