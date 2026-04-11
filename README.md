@@ -16,6 +16,9 @@ The system employs a dual-signature architecture (inner + outer ECDSA P-256 sign
 - **[Tailwind CSS v4](https://tailwindcss.com/)** — Utility-first CSS framework
 - **[Supabase](https://supabase.com/)** — PostgreSQL database with Row Level Security
 - **[tlock-js](https://github.com/drand/tlock-js)** — Drand-based time-lock encryption
+- **[drand-client](https://github.com/drand/drand-client)** — Drand network client (used by tlock-js)
+- **[html5-qrcode](https://github.com/mebjas/html5-qrcode)** — In-browser camera-based QR scanning
+- **[jsqr](https://github.com/cozmo/jsQR)** — Server-side QR decoding from uploaded images
 - **[sharp](https://sharp.pixelplumbing.com/)** — High-performance image processing for QR reading
 - **[pdf-lib](https://pdf-lib.js.org/)** — PDF manipulation for QR embedding
 
@@ -29,7 +32,7 @@ The system employs a dual-signature architecture (inner + outer ECDSA P-256 sign
 ```bash
 # Clone the repository
 git clone https://github.com/<your-org>/smart-secure-qr-code.git
-cd smart-secure-qr-code/nuxt-app
+cd smart-secure-qr-code
 
 # Install dependencies
 npm install
@@ -37,23 +40,28 @@ npm install
 
 ## Configuration
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root (see `.env.example`):
 
 ```env
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-anon-key
+SUPABASE_SERVICE_KEY=your-service-role-key
 NUXT_PUBLIC_BASE_URL=http://localhost:3000
+
+# Optional: one-time token TTL in seconds (default: 90)
+NUXT_VERIFY_TOKEN_TTL_SEC=90
 ```
 
 ### Database Setup
 
-Run the migration SQL in your Supabase Dashboard **SQL Editor**:
+Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor**:
 
 1. Go to [Supabase Dashboard](https://supabase.com/dashboard) → your project → **SQL Editor**
-2. Paste the contents of [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql)
-3. Click **Run**
-
-This creates the `key_pairs`, `qr_payloads`, and `scan_logs` tables with RLS policies.
+2. Run each migration in sequence:
+   - [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) — creates `key_pairs`, `qr_payloads`, `scan_logs` tables
+   - [`supabase/migrations/002_verification_tokens.sql`](supabase/migrations/002_verification_tokens.sql) — adds `verification_tokens` table for one-time token replay protection
+   - [`supabase/migrations/003_user_owned_keys.sql`](supabase/migrations/003_user_owned_keys.sql) — adds `owner_id` and `revoked_at` to keys and payloads; enforces per-user ownership RLS
+   - [`supabase/migrations/004_harden_verification_rls.sql`](supabase/migrations/004_harden_verification_rls.sql) — tightens RLS on `scan_logs` and `verification_tokens` to owner-only access
 
 ## Development
 
@@ -79,34 +87,72 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 ### Cryptographic Pipeline
 
-1. **Document Hashing** — SHA3-256 hash of the uploaded document
+1. **Document Hashing** — SHA3-256 hash of the uploaded document (after QR embedding for PDFs, so the hash covers the final deliverable bytes)
 2. **Inner Signature** — ECDSA P-256 signature over the document hash
 3. **Time-Lock Encryption** — Drand tlock encrypts the inner payload (UUID + hash + signature + filename), unlockable only after `valid_from` time
 4. **Outer Signature** — ECDSA P-256 signature over (timestamp + encrypted payload)
-5. **QR Generation** — Dynamic QR code pointing to `/r/:id` redirect endpoint
+5. **QR Generation** — Dynamic QR code pointing to `/r/:id` redirect endpoint; for PDFs the QR is embedded directly into the document with the `secure_id` stored in PDF metadata
 
 ### Verification Flow
 
-1. QR code scans → redirects to `/verify/:id`
-2. **Replay attack check** — rate limit per IP per QR (>10 req/min → blocked)
-3. Scan logged with timestamp and source IP
-4. Server retrieves the cryptographic payload from Supabase
-5. **QR cloning detection** — unique IP count ≥ 3 → cloning warning
-6. Checks temporal validity (not-yet-valid / expired)
-7. Verifies outer ECDSA P-256 signature
-8. Decrypts time-locked inner payload via Drand
-9. Verifies inner ECDSA P-256 signature
-10. Compares document hash — returns authentic / tampered / expired status
+#### URL / Camera Scan
+
+1. QR code scanned → hits `/r/:id`
+2. Unauthenticated users are redirected to `/login?redirect=/r/:id` first
+3. Server generates a **short-lived one-time token** (default 90 s TTL), stores its SHA-256 hash in the `verification_tokens` table, then redirects to `/verify/:id?token=<raw_token>`
+4. `/verify/:id` page POSTs `{ secure_id, token }` to `/api/verifier/verify`
+5. Server validates the token (existence, expiry, not yet consumed), then **atomically consumes** it — only the first request claiming the token proceeds
+6. Scan logged with timestamp and source IP in `scan_logs`
+7. Server retrieves the cryptographic payload from Supabase
+8. **QR cloning detection** — unique IP count ≥ 2 → `cloned` status returned alongside verification result
+9. Checks temporal validity (not-yet-valid / expired)
+10. Verifies outer ECDSA P-256 signature
+11. Decrypts time-locked inner payload via Drand
+12. Verifies inner ECDSA P-256 signature
+13. Compares document hash — returns `authentic` / `tampered` / `expired` / `cloned` status
+
+#### Document Upload (PDF)
+
+1. Verifier uploads a PDF via `/api/verifier/verify-document`
+2. Server extracts the `secure_id` from the PDF's custom metadata field
+3. Server computes SHA3-256 hash of the uploaded file and compares it against the stored signed hash
+4. Hash mismatch → `tampered`; hash match → proceeds with full signature/tlock verification
+5. Upload does **not** write a `scan_logs` row — document re-verification does not count as a physical QR scan
+
+#### QR Image Upload
+
+1. Verifier uploads a PNG/JPEG image via `/api/verifier/verify-image`
+2. Server decodes the QR code from the image using `jsqr` via `sharp`
+3. Extracts `secure_id` from the decoded QR URL and runs full verification
+4. Upload does **not** write a `scan_logs` row
+
+> **Note:** The QR image upload tab is currently hidden in the UI (commented out in `app/pages/verifier.vue`) but the backend endpoint (`/api/verifier/verify-image`) is fully functional.
+
+### Key Management
+
+- Each user owns one active (non-revoked) ECDSA P-256 key pair, enforced via a unique partial index on `(owner_id) WHERE revoked_at IS NULL`
+- Keys can be generated in-browser or imported; private keys are stored encrypted server-side
+- A key can be revoked (soft-delete via `revoked_at`), after which it can no longer be used to issue new QR codes but existing verifications continue to reference the stored public key in `qr_payloads`
 
 ### Security — Attack Resistance
 
 | Attack | Result | Mechanism |
 | --- | --- | --- |
-| **QR Cloning** | Detection Success | Scan logging with source IP; unique IP count ≥ 3 triggers cloning warning |
-| **Replay Attack** | Blocked | Rate limiting: >10 requests/min from same IP per QR → `replay_blocked` |
+| **QR Cloning** | Detection Success | Scan logging with source IP; unique IP count ≥ 2 triggers `cloned` warning |
+| **Replay Attack** | Blocked | One-time cryptographic token issued per `/r/:id` visit; token is atomically consumed on first use — subsequent requests with the same token are rejected |
 | **Tampering** | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison |
-| **Early Access** | Denied | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption |
-| **Expired Access** | Rejected | Temporal check (`now > valid_until`) → access rejected |
+| **Early Access** | Denied | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption before `valid_from` |
+| **Expired Access** | Rejected | Temporal check (`now > valid_until`) → `expired` status returned |
+| **Open Redirect** | Blocked | `getSafeRedirectPath` only permits relative in-app paths (`/...`); absolute URLs and protocol-relative paths are rejected |
+
+### Database Schema
+
+| Table | Purpose |
+| --- | --- |
+| `key_pairs` | ECDSA P-256 key pairs, user-owned, supports revocation |
+| `qr_payloads` | Signed + encrypted document payloads, user-owned |
+| `scan_logs` | Physical QR scan events (source IP, timestamp) for cloning detection |
+| `verification_tokens` | Short-lived one-time tokens for replay attack prevention |
 
 ## Performance Benchmark
 
