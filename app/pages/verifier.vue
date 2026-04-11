@@ -47,7 +47,7 @@
   const tabs = [
     { key: "document", label: "Upload Document", icon: "lucide:file-text" },
     // { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
-    // { key: "camera", label: "Camera Scan", icon: "lucide:camera" },
+    { key: "camera", label: "Camera Scan", icon: "lucide:camera" },
   ] as const;
 </script>
 
@@ -86,13 +86,12 @@
       {{ error }}
     </div>
 
-    <!-- Result -->
-    <div
+    <!-- Result — VerificationResult already renders its own cards, no outer wrapper needed -->
+    <VerifierVerificationResult
       v-if="verificationResult"
-      class="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-sm"
-    >
-      <VerifierVerificationResult :result="verificationResult" @reset="reset" />
-    </div>
+      :result="verificationResult"
+      @reset="reset"
+    />
 
     <!-- Tabs -->
     <div
@@ -172,10 +171,9 @@
            -->
 
           <!-- Camera tab — v-if ensures scanner mounts/unmounts with camera -->
-          <!--<div v-if="isCameraActive">
+          <div v-if="isCameraActive">
             <VerifierQRScanner :key="scannerKey" @decoded="verifyFromData" />
           </div>
-          -->
         </template>
       </div>
     </div>
