@@ -9,45 +9,46 @@
   const isStarting = ref(true)
   const errorMsg = ref('')
 
-  watchPostEffect(async (onCleanup) => {
+  // Stops and clears the scanner exactly once. Safe to call multiple times.
+  async function stopScanner() {
+    const s = scannerRef.value
+    if (!s) return
+    scannerRef.value = null       // null out first so re-entrant calls are no-ops
+    try { await s.stop() } catch { /* already stopped */ }
+    try { await s.clear() } catch { /* DOM already gone */ }
+  }
+
+  onMounted(async () => {
     try {
+      // cspell:ignore Html5Qrcode qrbox
       const { Html5Qrcode } = await import('html5-qrcode')
       const scanner = new Html5Qrcode('qr-reader')
-      scannerRef.value = scanner;
+      scannerRef.value = scanner
 
       await scanner.start(
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 250, height: 250 } },
         (decoded: string) => {
-          scanner.stop().catch(() => { });
-          emit('decoded', decoded);
+          stopScanner()             // stop camera immediately on successful scan
+          emit('decoded', decoded)
         },
         () => { },
-      );
-      isStarting.value = false;
+      )
+      isStarting.value = false
     } catch (err: any) {
-      handleScannerError(err);
+      handleScannerError(err)
     }
+  })
 
-    onCleanup(async () => {
-      if (scannerRef.value) {
-        try {
-          await scannerRef.value.stop();
-          await scannerRef.value.clear();
-        } catch (e) {
-        } finally {
-          scannerRef.value = null;
-        }
-      }
-    });
-  });
+  // Guaranteed to fire when the component is removed from the DOM (v-if toggle).
+  onUnmounted(stopScanner)
 
   function handleScannerError(err: any) {
-    isStarting.value = false;
-    const msg = err?.message || err;
+    isStarting.value = false
+    const msg = err?.message || err
     errorMsg.value = msg.includes('Permission')
       ? 'Camera access denied. Please allow camera access in your browser settings.'
-      : `Failed to access camera: ${msg}`;
+      : `Failed to access camera: ${msg}`
   }
 </script>
 
