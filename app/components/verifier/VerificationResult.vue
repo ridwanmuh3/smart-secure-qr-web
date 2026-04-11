@@ -14,6 +14,8 @@
     switch (props.result.status) {
       case 'authentic':
         return { icon: 'lucide:check-circle-2', label: 'VERIFIED', color: 'emerald', bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', iconColor: 'text-emerald-500' }
+      case 'cloned':
+        return { icon: 'lucide:copy-x', label: 'CLONED QR DETECTED', color: 'orange', bg: 'bg-orange-50', border: 'border-orange-300', text: 'text-orange-700', iconColor: 'text-orange-500' }
       case 'tampered':
         return { icon: 'lucide:x-circle', label: 'INVALID', color: 'red', bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', iconColor: 'text-red-500' }
       case 'not_yet_valid':
@@ -64,8 +66,8 @@
       This QR has been scanned {{ result.scan_count }} times.
     </div>
 
-    <!-- Detail info (for authentic, not_yet_valid, expired) -->
-    <div v-if="['authentic', 'not_yet_valid', 'expired'].includes(result.status) && result.file_name"
+    <!-- Detail info (for authentic, cloned, not_yet_valid, expired) -->
+    <div v-if="['authentic', 'cloned', 'not_yet_valid', 'expired'].includes(result.status) && result.file_name"
       class="bg-white rounded-2xl border border-gray-200/80 p-5 text-sm space-y-2.5">
       <h4 class="font-bold text-gray-900 mb-3">Document Details</h4>
       <div class="flex justify-between"><span class="text-gray-500">File Name</span><span

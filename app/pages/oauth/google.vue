@@ -27,22 +27,36 @@ async function doRedirect() {
 
 onMounted(async () => {
   try {
-    // @nuxtjs/supabase auto-exchanges the PKCE code via detectSessionInUrl.
-    // Calling exchangeCodeForSession manually would fail (verifier already consumed).
-    // Check if session is already established first.
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      await doRedirect()
-      return
-    }
+    // Register the listener FIRST so we never miss SIGNED_IN if the PKCE
+    // auto-exchange completes before getSession() returns below.
+    let resolved = false
 
-    // Otherwise wait for SIGNED_IN from the in-progress auto-exchange.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session) {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session && !resolved) {
+        resolved = true
         subscription.unsubscribe()
+        clearTimeout(timeoutId)
         await doRedirect()
       }
     })
+
+    // Timeout: if auth never fires after 20 s, surface an error.
+    const timeoutId = setTimeout(() => {
+      if (!resolved) {
+        subscription.unsubscribe()
+        error.value = 'Sign-in timed out. Please try again.'
+      }
+    }, 20_000)
+
+    // Now check whether the session is already established (PKCE may have
+    // completed synchronously before our listener was attached).
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session && !resolved) {
+      resolved = true
+      subscription.unsubscribe()
+      clearTimeout(timeoutId)
+      await doRedirect()
+    }
   }
   catch (e: any) {
     error.value = e?.message || 'Failed to complete login'

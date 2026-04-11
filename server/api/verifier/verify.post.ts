@@ -140,13 +140,17 @@ export async function verifySecureId(
     .from("scan_logs")
     .insert({ secure_id: secureId, source_ip: sourceIP });
 
-  // Get scan count
-  const { count } = await client
+  // Get scan count and unique source IPs in one query.
+  const { data: scanRows } = await client
     .from("scan_logs")
-    .select("*", { count: "exact", head: true })
+    .select("source_ip")
     .eq("secure_id", secureId);
 
-  const scanCount = count || 0;
+  const scanCount = scanRows?.length || 0;
+  const uniqueIPs = new Set(scanRows?.map((r) => r.source_ip).filter(Boolean) || []);
+  const uniqueIPCount = uniqueIPs.size;
+  // Flag as potential cloning when 3+ distinct sources have scanned the same QR.
+  const cloningSuspected = uniqueIPCount >= 3;
 
   const now = new Date();
   const validFrom = new Date(payload.valid_from);
@@ -166,6 +170,8 @@ export async function verifySecureId(
       "base64",
     ).toString("hex"),
     scan_count: scanCount,
+    unique_ip_count: uniqueIPCount,
+    cloning_suspected: cloningSuspected,
   };
 
   // If caller provides uploaded file hash, enforce content integrity against signed hash.
@@ -250,6 +256,15 @@ export async function verifySecureId(
     return ok<VerificationResult>({
       status: "tampered",
       message: "Document hash mismatch — document content has been altered",
+    });
+  }
+
+  if (cloningSuspected) {
+    return ok<VerificationResult>({
+      status: "cloned",
+      message:
+        `QR code accepted but cloning is suspected — scanned from ${uniqueIPCount} unique sources. This QR may have been duplicated.`,
+      ...baseInfo,
     });
   }
 

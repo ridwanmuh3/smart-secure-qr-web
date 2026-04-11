@@ -15,6 +15,12 @@
   const error = ref('')
 
   onMounted(async () => {
+    // No token → the URL was accessed directly or the token was stripped.
+    // Redirect through /r/:id to get a fresh one-time token.
+    if (!routeToken.value) {
+      await navigateTo(`/r/${secureId}`, { replace: true })
+      return
+    }
     try {
       const res = await $fetch<{ success: boolean; data: VerificationResult }>('/api/verifier/verify', {
         method: 'POST',
@@ -37,6 +43,7 @@
     if (!result.value) return null
     switch (result.value.status) {
       case 'authentic': return { icon: 'lucide:check-circle-2', label: 'VERIFIED', bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', iconColor: 'text-emerald-500' }
+      case 'cloned': return { icon: 'lucide:copy-x', label: 'CLONED QR DETECTED', bg: 'bg-orange-50', border: 'border-orange-300', text: 'text-orange-700', iconColor: 'text-orange-500' }
       case 'tampered': return { icon: 'lucide:x-circle', label: 'INVALID', bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', iconColor: 'text-red-500' }
       case 'not_yet_valid': return { icon: 'lucide:clock', label: 'EARLY ACCESS DENIED', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', iconColor: 'text-amber-500' }
       case 'expired': return { icon: 'lucide:alert-triangle', label: 'ACCESS REJECTED', bg: 'bg-gray-50', border: 'border-gray-200', text: 'text-gray-600', iconColor: 'text-gray-500' }
@@ -99,14 +106,21 @@
           <p :class="statusConfig.text" class="text-sm mt-1.5 opacity-80">{{ result.message }}</p>
         </div>
 
-        <!-- High scan count warning -->
-        <div v-if="result.scan_count && result.scan_count > 5"
+        <!-- Cloning warning -->
+        <div v-if="result.cloning_suspected"
+          class="p-3.5 bg-orange-50 border border-orange-300 rounded-xl text-sm text-orange-800 text-center font-medium">
+          <Icon icon="lucide:copy-x" class="inline w-4 h-4 mr-1" />
+          Scanned from {{ result.unique_ip_count }} unique sources ({{ result.scan_count }} total). This QR may have been cloned.
+        </div>
+
+        <!-- High scan count warning (no cloning) -->
+        <div v-else-if="result.scan_count && result.scan_count > 5"
           class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700 text-center font-medium">
           <Icon icon="lucide:alert-triangle" class="inline w-4 h-4 mr-1" />
           Scanned {{ result.scan_count }} times
         </div>
 
-        <!-- Details -->
+        <!-- Details (show for authentic/cloned/time-based statuses) -->
         <div v-if="result.file_name"
           class="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-5 text-sm space-y-3">
           <div v-if="result.file_name" class="flex justify-between"><span class="text-gray-500">File</span><span

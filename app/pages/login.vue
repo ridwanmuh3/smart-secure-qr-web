@@ -53,7 +53,12 @@ async function loginWithGoogle() {
     class="min-h-screen bg-linear-to-br from-emerald-100/70 via-white to-emerald-200/40 flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white border border-emerald-100 rounded-2xl shadow-lg p-6">
       <div class="text-start mb-5">
-        <h2 class="font-bold tracking-tight bg-emerald-600">Smart Secure QR</h2>
+        <div class="inline-flex items-center gap-2 mb-3">
+          <div class="w-7 h-7 bg-emerald-600 rounded-lg flex items-center justify-center">
+            <Icon icon="lucide:qr-code" class="w-4 h-4 text-white" />
+          </div>
+          <span class="font-bold text-sm text-emerald-700 tracking-tight">Smart Secure QR</span>
+        </div>
         <h1 class="text-2xl font-bold text-gray-900 tracking-tight">Sign In</h1>
         <p class="text-xs text-gray-500 mt-1">
           Continue securely with your Google account

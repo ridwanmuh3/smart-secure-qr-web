@@ -64,7 +64,7 @@ export interface GenerateResult {
 }
 
 export interface VerificationResult {
-  status: 'authentic' | 'tampered' | 'not_yet_valid' | 'expired' | 'replay_blocked' | 'error'
+  status: 'authentic' | 'tampered' | 'not_yet_valid' | 'expired' | 'replay_blocked' | 'cloned' | 'error'
   message: string
   document_hash?: string
   file_name?: string
