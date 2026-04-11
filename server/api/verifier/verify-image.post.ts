@@ -26,5 +26,6 @@ export default defineEventHandler(async (event) => {
   const sourceIP = getClientIP(event);
   return await verifySecureId(event, secureId, sourceIP, {
     requireToken: false,
+    skipScanLog: true,   // QR image upload ≠ physical QR scan; do not count
   });
 });

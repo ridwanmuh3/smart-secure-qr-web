@@ -39,6 +39,8 @@ interface VerifySecureIdOptions {
   expectedDocumentHash?: string;
   token?: string;
   requireToken?: boolean;
+  /** Set true for document/image uploads — do not write a scan_log row. */
+  skipScanLog?: boolean;
 }
 
 export async function verifySecureId(
@@ -135,22 +137,28 @@ export async function verifySecureId(
     }
   }
 
-  // Log successful verification attempt.
-  await client
-    .from("scan_logs")
-    .insert({ secure_id: secureId, source_ip: sourceIP });
+  // Only log and compute cloning metrics for real QR scans (camera / /r/:id redirect).
+  // Document and image uploads must pass skipScanLog:true so they don't inflate the counter.
+  let scanCount = 0;
+  let uniqueIPCount = 0;
+  let cloningSuspected = false;
 
-  // Get scan count and unique source IPs in one query.
-  const { data: scanRows } = await client
-    .from("scan_logs")
-    .select("source_ip")
-    .eq("secure_id", secureId);
+  if (!options.skipScanLog) {
+    await client
+      .from("scan_logs")
+      .insert({ secure_id: secureId, source_ip: sourceIP });
 
-  const scanCount = scanRows?.length || 0;
-  const uniqueIPs = new Set(scanRows?.map((r) => r.source_ip).filter(Boolean) || []);
-  const uniqueIPCount = uniqueIPs.size;
-  // Flag as potential cloning when 3+ distinct sources have scanned the same QR.
-  const cloningSuspected = uniqueIPCount >= 3;
+    const { data: scanRows } = await client
+      .from("scan_logs")
+      .select("source_ip")
+      .eq("secure_id", secureId);
+
+    scanCount = scanRows?.length || 0;
+    const uniqueIPs = new Set(scanRows?.map((r) => r.source_ip).filter(Boolean) || []);
+    uniqueIPCount = uniqueIPs.size;
+    // Flag as potential cloning when 3+ distinct sources have scanned the same QR.
+    cloningSuspected = uniqueIPCount >= 3;
+  }
 
   const now = new Date();
   const validFrom = new Date(payload.valid_from);

@@ -27,5 +27,6 @@ export default defineEventHandler(async (event) => {
   return await verifySecureId(event, secureId, sourceIP, {
     expectedDocumentHash: uploadedDocumentHash,
     requireToken: false,
+    skipScanLog: true,   // document upload ≠ physical QR scan; do not count
   });
 });
