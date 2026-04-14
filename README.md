@@ -136,70 +136,78 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 ### Security — Attack Resistance
 
-| Attack | Result | Mechanism |
-| --- | --- | --- |
-| **QR Cloning** | Detection Success | Scan logging with source IP; unique IP count ≥ 2 triggers `cloned` warning |
-| **Replay Attack** | Blocked | One-time cryptographic token issued per `/r/:id` visit; token is atomically consumed on first use — subsequent requests with the same token are rejected |
-| **Tampering** | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison |
-| **Early Access** | Denied | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption before `valid_from` |
-| **Expired Access** | Rejected | Temporal check (`now > valid_until`) → `expired` status returned |
-| **Open Redirect** | Blocked | `getSafeRedirectPath` only permits relative in-app paths (`/...`); absolute URLs and protocol-relative paths are rejected |
+| Attack             | Result            | Mechanism                                                                                                                                                |
+| ------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **QR Cloning**     | Detection Success | Scan logging with source IP; unique IP count ≥ 2 triggers `cloned` warning                                                                               |
+| **Replay Attack**  | Blocked           | One-time cryptographic token issued per `/r/:id` visit; token is atomically consumed on first use — subsequent requests with the same token are rejected |
+| **Tampering**      | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison                                                                       |
+| **Early Access**   | Denied            | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption before `valid_from`                                                 |
+| **Expired Access** | Rejected          | Temporal check (`now > valid_until`) → `expired` status returned                                                                                         |
+| **Open Redirect**  | Blocked           | `getSafeRedirectPath` only permits relative in-app paths (`/...`); absolute URLs and protocol-relative paths are rejected                                |
 
 ### Database Schema
 
-| Table | Purpose |
-| --- | --- |
-| `key_pairs` | ECDSA P-256 key pairs, user-owned, supports revocation |
-| `qr_payloads` | Signed + encrypted document payloads, user-owned |
-| `scan_logs` | Physical QR scan events (source IP, timestamp) for cloning detection |
-| `verification_tokens` | Short-lived one-time tokens for replay attack prevention |
+| Table                 | Purpose                                                              |
+| --------------------- | -------------------------------------------------------------------- |
+| `key_pairs`           | ECDSA P-256 key pairs, user-owned, supports revocation               |
+| `qr_payloads`         | Signed + encrypted document payloads, user-owned                     |
+| `scan_logs`           | Physical QR scan events (source IP, timestamp) for cloning detection |
+| `verification_tokens` | Short-lived one-time tokens for replay attack prevention             |
+
+## Testing
+
+Tests use Node's built-in test runner with TypeScript via `tsx`.
+
+- [`tests/unit.test.ts`](tests/unit.test.ts) — Unit tests for crypto primitives (SHA3-256, ECDSA sign/verify, PEM roundtrip), QR generate/decode, PDF embed/extract, security validators (UUID / token / safe redirect). The Drand tlock roundtrip is network-gated and skipped by default.
+- [`tests/integration.test.ts`](tests/integration.test.ts) — End-to-end issuer → verifier pipeline (authentic roundtrip, tamper detection, time-window enforcement, replay + cloning guards, wrong-key rejection). Uses an in-memory store and a deterministic local tlock simulator so results isolate to pipeline logic. Includes a stability-hardened PDF size-monotone timing block.
+- [`tests/benchmark-metrics.ts`](tests/benchmark-metrics.ts) — Cross-file performance benchmark (hash, sign, verify, QR gen/decode, PDF embed, tlock encrypt/decrypt, full pipeline). Warmup + cold-start discard + median reporting for stability.
+- [`tests/benchmark.ts`](tests/benchmark.ts) — Standalone crypto comparison benchmark (RSA-2048 vs ECDSA-P256 vs Ed25519) on 1 MB input.
+
+```bash
+# Run unit tests
+npx tsx --test tests/unit.test.ts
+
+# Run integration tests
+npx tsx --test tests/integration.test.ts
+
+# Enable the online tlock roundtrip test (hits the Drand network)
+TLOCK_ONLINE=1 npx tsx --test tests/unit.test.ts
+
+# Run the cross-file benchmark (uses files in tests/dataset/)
+node --import tsx --expose-gc tests/benchmark-metrics.ts --n=100
+
+# Run the crypto algorithm comparison benchmark
+node --import tsx tests/benchmark.ts
+```
 
 ## Performance Benchmark
 
 ### Cross-File Benchmark
 
-Computed metrics across 12 test files (100KB, 500KB, 1MB, 5MB in RTF, DOCX, PDF formats).
+Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol: warmup iterations + first measured run discarded (cold-start guard), median of the remainder.
 
-| Filename | QR Generation | Signature Time | Verification Time | Encryption Overhead | Peak Memory |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| file-sample_100kB.rtf | 110.50 ms | 0.57 ms | 0.59 ms | 78.25 ms | 32.38 MB |
-| file-sample_100kB.docx | 105.53 ms | 0.80 ms | 0.91 ms | 77.03 ms | 32.48 MB |
-| file-sample_100kB.pdf | 113.31 ms | 1.07 ms | 1.32 ms | 76.80 ms | 33.22 MB |
-| file-sample_500kB.rtf | 104.29 ms | 0.76 ms | 0.61 ms | 76.37 ms | 34.38 MB |
-| file-sample_500kB.docx | 113.23 ms | 0.87 ms | 0.69 ms | 77.60 ms | 30.69 MB |
-| file-sample_500kB.pdf | 193.33 ms | 0.79 ms | 2.89 ms | 80.78 ms | 30.96 MB |
-| file-sample_1MB.rtf | 164.07 ms | 5.13 ms | 2.99 ms | 154.44 ms | 32.09 MB |
-| file-sample_1MB.docx | 285.79 ms | 0.73 ms | 0.72 ms | 193.69 ms | 31.72 MB |
-| file-sample_1MB.pdf | 165.12 ms | 0.72 ms | 1.18 ms | 105.92 ms | 29.79 MB |
-| file-sample_5MB.rtf | 176.17 ms | 2.84 ms | 0.98 ms | 108.05 ms | 34.12 MB |
-| file-sample_5MB.docx | 256.41 ms | 1.47 ms | 2.89 ms | 116.69 ms | 33.02 MB |
-| file-sample_5MB.pdf | 183.63 ms | 1.12 ms | 1.26 ms | 103.07 ms | 31.46 MB |
-
-#### Average by File Size
-
-| File Size | QR Generation | Signature Time | Verification Time | Encryption Overhead | Peak Memory |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 100 KB | 109.78 ms | 0.81 ms | 0.94 ms | 77.36 ms | 32.69 MB |
-| 500 KB | 136.95 ms | 0.81 ms | 1.40 ms | 78.25 ms | 32.01 MB |
-| 1 MB | 204.99 ms | 2.19 ms | 1.63 ms | 151.35 ms | 31.20 MB |
-| 5 MB | 205.40 ms | 1.81 ms | 1.71 ms | 109.27 ms | 32.87 MB |
+| Filename       | QR Generation | Signature Time | Verification Time | Encryption Overhead | Peak Memory |
+| -------------- | ------------: | -------------: | ----------------: | ------------------: | ----------: |
+| dummy-1MB.pdf  |     187.67 ms |       0.442 ms |          0.422 ms |            0.012 ms |    16.80 MB |
+| dummy-5MB.pdf  |     393.97 ms |       0.447 ms |          0.429 ms |            0.012 ms |    19.91 MB |
+| dummy-10MB.pdf |     642.15 ms |       0.451 ms |          0.462 ms |            0.012 ms |    23.67 MB |
 
 ### Evaluation Summary
 
-| Metric | Value |
-| --- | --- |
-| QR generation time | 164.28 ms (avg across all files) |
-| Signature time | 1.41 ms (avg across all files) |
-| Verification time | 1.42 ms (avg across all files) |
-| Encryption overhead | 104.06 ms (avg across all files) |
-| Peak memory usage | 32.19 MB (avg across all files) |
+| Metric              | Value                        |
+| ------------------- | ---------------------------- |
+| QR generation time  | 407.93 ms (avg across files) |
+| Signature time      | 0.447 ms (avg across files)  |
+| Verification time   | 0.437 ms (avg across files)  |
+| Encryption overhead | 0.012 ms (avg across files)  |
+| Peak memory usage   | 20.13 MB (avg across files)  |
 
 > **Key observations:**
-> - Local crypto operations (sign, verify, hash) remain sub-5ms across all file sizes and formats.
-> - QR generation scales moderately with file size: ~110ms at 100KB → ~205ms at 5MB.
-> - Encryption overhead increases notably at 1MB (151ms) but stabilizes at 5MB (109ms).
-> - Memory usage is consistent at ~32 MB regardless of file size or format.
-> - File format (RTF/DOCX/PDF) has no significant impact on cryptographic performance.
+>
+> - ECDSA P-256 sign and verify stay sub-millisecond and are essentially flat across file sizes — they operate on the fixed 32-byte SHA3-256 digest, so cost is O(1) in document size by design.
+> - QR generation scales roughly linearly with PDF size (~188 ms at 1 MB → ~642 ms at 10 MB). The dominant cost is PDF re-embed + SHA3-256 hash of the final document bytes.
+> - Encryption overhead shown here reflects the deterministic local tlock simulator used by the integration/benchmark harness. Against the live Drand network the wall-clock cost is significantly higher (tens to hundreds of ms per encrypt, dominated by HTTP + chain round info).
+> - Peak heap grows with file size (16.80 → 23.67 MB for 1 → 10 MB PDFs) because `pdf-lib` loads the full document into memory to re-embed the QR before hashing.
 
 ## Future Works
 
