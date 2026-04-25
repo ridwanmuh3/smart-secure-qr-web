@@ -158,7 +158,7 @@ export async function verifySecureId(
       scanRows?.map((r: any) => r.source_ip).filter(Boolean) || [],
     );
     uniqueIPCount = uniqueIPs.size;
-    // Flag as potential cloning when 3+ distinct sources have scanned the same QR.
+    // Flag as potential cloning when 2+ distinct IPs have scanned the same QR.
     cloningSuspected = uniqueIPCount >= 2;
   }
 
