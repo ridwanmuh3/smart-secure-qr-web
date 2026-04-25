@@ -164,8 +164,7 @@ async function benchmark(
       ? (durations[count / 2 - 1]! + durations[count / 2]!) / 2
       : durations[(count - 1) / 2]!;
   const p95 = durations[Math.min(count - 1, Math.floor(count * 0.95))]!;
-  const variance =
-    durations.reduce((s, d) => s + (d - avg) ** 2, 0) / count;
+  const variance = durations.reduce((s, d) => s + (d - avg) ** 2, 0) / count;
   const stddev = Math.sqrt(variance);
 
   const peakHeap = Math.max(...heapSamples);
@@ -451,13 +450,13 @@ function loadTestFiles(): TestFile[] {
 
 // ─── Inner Payload Builder (matches server/api/issuer/generate.post.ts) ───
 
-function buildInnerPayload(
+async function buildInnerPayload(
   hashBytes: Buffer,
   privateKeyB64: string,
   fileName: string,
   secureId: string = randomUUID(),
-): { innerPayload: Buffer; innerSig: Buffer } {
-  const innerSig = sign(privateKeyB64, hashBytes);
+): Promise<{ innerPayload: Buffer; innerSig: Buffer }> {
+  const innerSig = await sign(privateKeyB64, hashBytes);
   const uuidBytes = Buffer.from(secureId.replace(/-/g, ""), "hex");
   const sigLenBuf = Buffer.alloc(2);
   sigLenBuf.writeUInt16BE(innerSig.length);
@@ -510,14 +509,20 @@ async function main() {
   }
 
   console.log(`Loaded ${files.length} test files`);
-  console.log(`Iterations per test: ${n} (+${WARMUP_ITERS} warmup, +1 discarded cold-start)`);
+  console.log(
+    `Iterations per test: ${n} (+${WARMUP_ITERS} warmup, +1 discarded cold-start)`,
+  );
   if ((globalThis as any).gc) console.log("GC hints: ENABLED (--expose-gc)");
-  else console.log("GC hints: disabled (run with `node --expose-gc` for more stable memory samples)");
+  else
+    console.log(
+      "GC hints: disabled (run with `node --expose-gc` for more stable memory samples)",
+    );
   if (skipTLock) console.log("Time-lock benchmarks: SKIPPED");
   if (skipFull) console.log("Full workflow benchmarks: SKIPPED");
   console.log();
 
-  const keyPair = generateKeyPair();
+  const keyPair: Awaited<ReturnType<typeof generateKeyPair>> =
+    await generateKeyPair();
 
   // ─── Pre-encrypt payloads for decrypt/verification benchmarks ───
 
@@ -532,7 +537,7 @@ async function main() {
       if (encFailed) break;
 
       const hashBytes = Buffer.from(hashSHA3(f.data), "hex");
-      const { innerPayload, innerSig } = buildInnerPayload(
+      const { innerPayload, innerSig } = await buildInnerPayload(
         hashBytes,
         keyPair.privateKeyB64,
         f.name,
@@ -542,7 +547,7 @@ async function main() {
         const unlockTime = new Date(Date.now() + 30_000);
         const { ciphertext } = await tlockEncrypt(innerPayload, unlockTime);
         const { outerData } = buildOuterData(ciphertext);
-        const outerSig = sign(keyPair.privateKeyB64, outerData);
+        const outerSig = await sign(keyPair.privateKeyB64, outerData);
 
         preEncMap.set(f.name, {
           ciphertext,
@@ -600,8 +605,8 @@ async function main() {
 
     // 2. ECDSA P-256 Key Generation
     results.push(
-      await benchmark("ECDSA P-256 Key Generation", n, () => {
-        generateKeyPair();
+      await benchmark("ECDSA P-256 Key Generation", n, async () => {
+        await generateKeyPair();
       }),
     );
 
@@ -610,8 +615,8 @@ async function main() {
     const hashBytes = Buffer.from(hashHex, "hex");
 
     results.push(
-      await benchmark("ECDSA P-256 Sign (inner)", n, () => {
-        sign(keyPair.privateKeyB64, hashBytes);
+      await benchmark("ECDSA P-256 Sign (inner)", n, async () => {
+        await sign(keyPair.privateKeyB64, hashBytes);
       }),
     );
 
@@ -626,26 +631,29 @@ async function main() {
     }
 
     results.push(
-      await benchmark("ECDSA P-256 Sign (outer)", n, () => {
-        sign(keyPair.privateKeyB64, outerDataForSign);
+      await benchmark("ECDSA P-256 Sign (outer)", n, async () => {
+        await sign(keyPair.privateKeyB64, outerDataForSign);
       }),
     );
 
     // 5. ECDSA P-256 Verify (inner)
-    const innerSigForVerify = sign(keyPair.privateKeyB64, hashBytes);
+    const innerSigForVerify = await sign(keyPair.privateKeyB64, hashBytes);
 
     results.push(
-      await benchmark("ECDSA P-256 Verify (inner)", n, () => {
-        verify(keyPair.publicKeyB64, hashBytes, innerSigForVerify);
+      await benchmark("ECDSA P-256 Verify (inner)", n, async () => {
+        await verify(keyPair.publicKeyB64, hashBytes, innerSigForVerify);
       }),
     );
 
     // 6. ECDSA P-256 Verify (outer)
-    const outerSigForVerify = sign(keyPair.privateKeyB64, outerDataForSign);
+    const outerSigForVerify = await sign(
+      keyPair.privateKeyB64,
+      outerDataForSign,
+    );
 
     results.push(
-      await benchmark("ECDSA P-256 Verify (outer)", n, () => {
-        verify(keyPair.publicKeyB64, outerDataForSign, outerSigForVerify);
+      await benchmark("ECDSA P-256 Verify (outer)", n, async () => {
+        await verify(keyPair.publicKeyB64, outerDataForSign, outerSigForVerify);
       }),
     );
 
@@ -682,7 +690,7 @@ async function main() {
 
     // 10. Time-Lock Encrypt (Drand)
     if (!skipTLock) {
-      const { innerPayload } = buildInnerPayload(
+      const { innerPayload } = await buildInnerPayload(
         hashBytes,
         keyPair.privateKeyB64,
         f.name,
@@ -728,7 +736,7 @@ async function main() {
           const hb = Buffer.from(h, "hex");
 
           // Build inner payload (sign + pack)
-          const { innerPayload: ip } = buildInnerPayload(
+          const { innerPayload: ip } = await buildInnerPayload(
             hb,
             keyPair.privateKeyB64,
             f.name,
@@ -743,7 +751,7 @@ async function main() {
 
           // Outer sign
           const { outerData: od } = buildOuterData(ciphertext);
-          sign(keyPair.privateKeyB64, od);
+          await sign(keyPair.privateKeyB64, od);
 
           // QR code (base64 for client)
           await generateQRBase64(`https://example.test/r/${secureId}`);
@@ -759,7 +767,8 @@ async function main() {
           const uploadedHash = hashSHA3(f.data);
 
           // Outer signature
-          if (!verify(keyPair.publicKeyB64, pe.outerData, pe.outerSig)) return;
+          if (!(await verify(keyPair.publicKeyB64, pe.outerData, pe.outerSig)))
+            return;
 
           // Time-lock decrypt
           const decrypted = await tlockDecrypt(pe.ciphertext);
@@ -771,7 +780,8 @@ async function main() {
           const innerSig = decrypted.subarray(50, 50 + sigLen);
 
           // Inner signature
-          if (!verify(keyPair.publicKeyB64, innerHash, innerSig)) return;
+          if (!(await verify(keyPair.publicKeyB64, innerHash, innerSig)))
+            return;
 
           // Hash consistency (inner vs uploaded)
           if (innerHash.toString("hex") !== uploadedHash) {

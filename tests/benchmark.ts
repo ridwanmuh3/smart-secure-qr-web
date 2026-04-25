@@ -63,9 +63,9 @@ async function runBenchmark() {
  */
 async function benchmarkAlgo(
   name: string,
-  keygen: () => crypto.KeyPairKeyObjectResult,
-  sign: (keys: crypto.KeyPairKeyObjectResult) => Buffer,
-  verify: (keys: crypto.KeyPairKeyObjectResult, sig: Buffer) => boolean,
+  keygen: () => { privateKey: crypto.KeyObject; publicKey: crypto.KeyObject },
+  sign: (keys: { privateKey: crypto.KeyObject; publicKey: crypto.KeyObject }) => Buffer,
+  verify: (keys: { privateKey: crypto.KeyObject; publicKey: crypto.KeyObject }, sig: Buffer) => boolean,
 ): Promise<BenchResult> {
   // Measure Key Generation
   const startKey = performance.now();

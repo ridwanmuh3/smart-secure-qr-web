@@ -15,6 +15,7 @@ import {
   privateKeyToPEM,
   importPublicKeyPEM,
   importPrivateKeyPEM,
+  type KeyPair,
 } from "../server/utils/crypto.js";
 import {
   generateQRBase64,
@@ -42,13 +43,13 @@ function loadDummyPDF(name = "dummy-file-1.pdf"): Buffer {
   return readFileSync(resolve(DATASET_DIR, name));
 }
 
-function buildInnerPayload(
+async function buildInnerPayload(
   hashBytes: Buffer,
   privateKeyB64: string,
   fileName: string,
   secureId: string,
-): Buffer {
-  const innerSig = sign(privateKeyB64, hashBytes);
+): Promise<Buffer> {
+  const innerSig = await sign(privateKeyB64, hashBytes);
   const uuidBytes = Buffer.from(secureId.replace(/-/g, ""), "hex");
   const sigLenBuf = Buffer.alloc(2);
   sigLenBuf.writeUInt16BE(innerSig.length);
@@ -87,8 +88,8 @@ describe("crypto: hashSHA3", () => {
 });
 
 describe("crypto: generateKeyPair", () => {
-  it("returns base64 public + private keys of correct shape", () => {
-    const kp = generateKeyPair();
+  it("returns base64 public + private keys of correct shape", async () => {
+    const kp = await generateKeyPair();
     assert.ok(kp.publicKeyB64.length > 0);
     assert.ok(kp.privateKeyB64.length > 0);
     // Raw uncompressed P-256 public key = 65 bytes (0x04 || x || y)
@@ -97,44 +98,52 @@ describe("crypto: generateKeyPair", () => {
     assert.equal(rawPub[0], 0x04);
   });
 
-  it("produces distinct key pairs on subsequent calls", () => {
-    const a = generateKeyPair();
-    const b = generateKeyPair();
+  it("produces distinct key pairs on subsequent calls", async () => {
+    const a = await generateKeyPair();
+    const b = await generateKeyPair();
     assert.notEqual(a.publicKeyB64, b.publicKeyB64);
     assert.notEqual(a.privateKeyB64, b.privateKeyB64);
   });
 });
 
 describe("crypto: sign / verify", () => {
-  const kp = generateKeyPair();
+  let kp: KeyPair;
   const data = Buffer.from("document-hash-placeholder");
 
-  it("verifies a valid signature", () => {
-    const sig = sign(kp.privateKeyB64, data);
-    assert.equal(verify(kp.publicKeyB64, data, sig), true);
+  before(async () => {
+    kp = await generateKeyPair();
   });
 
-  it("rejects a tampered message", () => {
-    const sig = sign(kp.privateKeyB64, data);
+  it("verifies a valid signature", async () => {
+    const sig = await sign(kp.privateKeyB64, data);
+    assert.equal(await verify(kp.publicKeyB64, data, sig), true);
+  });
+
+  it("rejects a tampered message", async () => {
+    const sig = await sign(kp.privateKeyB64, data);
     const tampered = Buffer.from("document-hash-tampered!!!");
-    assert.equal(verify(kp.publicKeyB64, tampered, sig), false);
+    assert.equal(await verify(kp.publicKeyB64, tampered, sig), false);
   });
 
-  it("rejects a signature from a different key", () => {
-    const other = generateKeyPair();
-    const sig = sign(other.privateKeyB64, data);
-    assert.equal(verify(kp.publicKeyB64, data, sig), false);
+  it("rejects a signature from a different key", async () => {
+    const other = await generateKeyPair();
+    const sig = await sign(other.privateKeyB64, data);
+    assert.equal(await verify(kp.publicKeyB64, data, sig), false);
   });
 
-  it("rejects a truncated signature", () => {
-    const sig = sign(kp.privateKeyB64, data);
+  it("rejects a truncated signature", async () => {
+    const sig = await sign(kp.privateKeyB64, data);
     const short = sig.subarray(0, sig.length - 4);
-    assert.equal(verify(kp.publicKeyB64, data, short), false);
+    assert.equal(await verify(kp.publicKeyB64, data, short), false);
   });
 });
 
 describe("crypto: fingerprint + PEM roundtrip", () => {
-  const kp = generateKeyPair();
+  let kp: KeyPair;
+
+  before(async () => {
+    kp = await generateKeyPair();
+  });
 
   it("computes an 8-char fingerprint", () => {
     const fp = computeFingerprint(kp.publicKeyB64);
@@ -149,16 +158,15 @@ describe("crypto: fingerprint + PEM roundtrip", () => {
     assert.equal(publicKeyB64, kp.publicKeyB64);
   });
 
-  it("private key PEM roundtrip preserves value + verifies", () => {
+  it("private key PEM roundtrip preserves value + verifies", async () => {
     const pem = privateKeyToPEM(kp.privateKeyB64);
     assert.match(pem, /BEGIN PRIVATE KEY/);
     const imported = importPrivateKeyPEM(pem);
     assert.equal(imported.publicKeyB64, kp.publicKeyB64);
 
-    // Signature made with imported key verifies against the original public key.
     const msg = Buffer.from("roundtrip-check");
-    const sig = sign(imported.privateKeyB64, msg);
-    assert.equal(verify(kp.publicKeyB64, msg, sig), true);
+    const sig = await sign(imported.privateKeyB64, msg);
+    assert.equal(await verify(kp.publicKeyB64, msg, sig), true);
   });
 });
 
@@ -273,13 +281,17 @@ describe("pdf: embed + extract secure_id", () => {
 // ─── Inner/Outer payload parsing (matches verify.post.ts parser) ───
 
 describe("payload: inner payload pack + parse", () => {
-  const kp = generateKeyPair();
+  let kp: KeyPair;
 
-  it("parser extracts hash + sig that verify against public key", () => {
+  before(async () => {
+    kp = await generateKeyPair();
+  });
+
+  it("parser extracts hash + sig that verify against public key", async () => {
     const secureId = randomUUID();
     const fileName = "doc.pdf";
     const hashBytes = Buffer.from(hashSHA3(Buffer.from("file-body")), "hex");
-    const payload = buildInnerPayload(
+    const payload = await buildInnerPayload(
       hashBytes,
       kp.privateKeyB64,
       fileName,
@@ -291,13 +303,11 @@ describe("payload: inner payload pack + parse", () => {
     const innerHash = payload.subarray(16, 48);
     const sigLen = payload.readUInt16BE(48);
     const innerSig = payload.subarray(50, 50 + sigLen);
-    const fileNameOut = payload
-      .subarray(50 + sigLen)
-      .toString("utf-8");
+    const fileNameOut = payload.subarray(50 + sigLen).toString("utf-8");
 
     assert.equal(innerHash.toString("hex"), hashBytes.toString("hex"));
     assert.equal(fileNameOut, fileName);
-    assert.equal(verify(kp.publicKeyB64, innerHash, innerSig), true);
+    assert.equal(await verify(kp.publicKeyB64, innerHash, innerSig), true);
   });
 });
 

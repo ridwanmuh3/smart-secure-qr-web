@@ -8,7 +8,12 @@ export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event);
   const fileField = formData?.find((f) => f.name === "file");
   if (!fileField?.data) return fail("PDF file is required");
-  if ((fileField.type && !fileField.type.includes("pdf")) || !String(fileField.filename || "").toLowerCase().endsWith(".pdf")) {
+  if (
+    (fileField.type && !fileField.type.includes("pdf")) ||
+    !String(fileField.filename || "")
+      .toLowerCase()
+      .endsWith(".pdf")
+  ) {
     return fail("Only PDF file is allowed", 422);
   }
   if (fileField.data.length > maxUploadBytes) {
@@ -27,6 +32,6 @@ export default defineEventHandler(async (event) => {
   return await verifySecureId(event, secureId, sourceIP, {
     expectedDocumentHash: uploadedDocumentHash,
     requireToken: false,
-    skipScanLog: true,   // document upload ≠ physical QR scan; do not count
+    skipScanLog: true, // document upload ≠ physical QR scan; do not count
   });
 });

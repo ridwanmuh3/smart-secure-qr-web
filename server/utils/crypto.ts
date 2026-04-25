@@ -1,58 +1,99 @@
 import crypto from "node:crypto";
 
+// ─── KeyObject cache ───
+// Avoid re-parsing DER/B64 on every sign/verify call.
+// P-256 PKCS8 private keys are ~121 bytes; SPKI public keys ~91 bytes.
+// Bounded by number of distinct key strings seen per process lifetime.
+
+const _privKeyCache = new Map<string, crypto.KeyObject>();
+const _pubKeyCache = new Map<string, crypto.KeyObject>();
+
+function _getPrivKey(privateKeyB64: string): crypto.KeyObject {
+  let k = _privKeyCache.get(privateKeyB64);
+  if (!k) {
+    const der = Buffer.from(privateKeyB64, "base64");
+    k = crypto.createPrivateKey({ key: der, format: "der", type: "pkcs8" });
+    _privKeyCache.set(privateKeyB64, k);
+  }
+  return k;
+}
+
+function _getPubKey(publicKeyB64: string): crypto.KeyObject {
+  let k = _pubKeyCache.get(publicKeyB64);
+  if (!k) {
+    const raw = Buffer.from(publicKeyB64, "base64");
+    const spki = wrapRawPublicKey(raw);
+    k = crypto.createPublicKey({ key: spki, format: "der", type: "spki" });
+    _pubKeyCache.set(publicKeyB64, k);
+  }
+  return k;
+}
+
 // ─── SHA3-256 Hashing ───
 
 export function hashSHA3(data: Buffer): string {
-  return crypto.createHash("sha3-256").update(data).digest("hex");
+  const hash = crypto.createHash("sha3-256");
+  const chunkSize = 64 * 1024;
+
+  for (let i = 0; i < data.length; i += chunkSize) {
+    hash.update(data.subarray(i, i + chunkSize));
+  }
+
+  return hash.digest("hex");
 }
 
 // ─── ECDSA P-256 Key Generation ───
 
-export function generateKeyPair() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", {
-    namedCurve: "P-256",
+export interface KeyPair {
+  publicKeyRaw: Buffer;
+  privateKeyDer: Buffer;
+  publicKeyB64: string;
+  privateKeyB64: string;
+}
+
+export async function generateKeyPair(): Promise<KeyPair> {
+  return new Promise<KeyPair>((resolve, reject) => {
+    crypto.generateKeyPair(
+      "ec",
+      {
+        namedCurve: "P-256",
+      },
+      (err, publicKey, privateKey) => {
+        if (err) return reject(err);
+
+        const pubDer = publicKey.export({ type: "spki", format: "der" });
+        const privDer = privateKey.export({ type: "pkcs8", format: "der" });
+
+        // Extract raw uncompressed public key (65 bytes) from SPKI DER
+        // P-256 SPKI structure: SEQUENCE { SEQUENCE { OID, OID }, BIT STRING { 0x04 || x || y } }
+        const rawPub = extractRawPublicKey(pubDer);
+
+        resolve({
+          publicKeyRaw: rawPub,
+          privateKeyDer: privDer,
+          publicKeyB64: rawPub.toString("base64"),
+          privateKeyB64: Buffer.from(privDer).toString("base64"),
+        });
+      },
+    );
   });
-
-  const pubDer = publicKey.export({ type: "spki", format: "der" });
-  const privDer = privateKey.export({ type: "pkcs8", format: "der" });
-
-  // Extract raw uncompressed public key (65 bytes) from SPKI DER
-  // P-256 SPKI structure: SEQUENCE { SEQUENCE { OID, OID }, BIT STRING { 0x04 || x || y } }
-  const rawPub = extractRawPublicKey(pubDer);
-
-  return {
-    publicKeyRaw: rawPub,
-    privateKeyDer: privDer,
-    publicKeyB64: rawPub.toString("base64"),
-    privateKeyB64: Buffer.from(privDer).toString("base64"),
-  };
 }
 
 // ─── ECDSA P-256 Signing (SHA-256) ───
 
-export function sign(privateKeyB64: string, data: Buffer): Buffer {
-  const privDer = Buffer.from(privateKeyB64, "base64");
-  const keyObj = crypto.createPrivateKey({
-    key: privDer,
-    format: "der",
-    type: "pkcs8",
-  });
-  return Buffer.from(crypto.sign("sha256", data, keyObj));
+export async function sign(
+  privateKeyB64: string,
+  data: Buffer,
+): Promise<Buffer> {
+  return crypto.sign("sha256", data, _getPrivKey(privateKeyB64));
 }
 
-export function verify(
+export async function verify(
   publicKeyB64: string,
   data: Buffer,
   signature: Buffer,
-): boolean {
-  const rawPub = Buffer.from(publicKeyB64, "base64");
-  const spkiDer = wrapRawPublicKey(rawPub);
-  const keyObj = crypto.createPublicKey({
-    key: spkiDer,
-    format: "der",
-    type: "spki",
-  });
-  return crypto.verify("sha256", data, keyObj, signature);
+): Promise<boolean> {
+  return crypto.verify("sha256", data, _getPubKey(publicKeyB64), signature);
 }
 
 // ─── Key Fingerprint ───

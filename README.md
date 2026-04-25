@@ -184,30 +184,36 @@ node --import tsx tests/benchmark.ts
 
 ### Cross-File Benchmark
 
-Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol: warmup iterations + first measured run discarded (cold-start guard), median of the remainder.
+Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol: 5 full-pipeline warmup passes per size, then 10 clean measured iterations (no discard), file order shuffled per iteration, median reported.
 
 | Filename       | QR Generation | Signature Time | Verification Time | Encryption Overhead | Peak Memory |
 | -------------- | ------------: | -------------: | ----------------: | ------------------: | ----------: |
-| dummy-1MB.pdf  |     187.67 ms |       0.442 ms |          0.422 ms |            0.012 ms |    16.80 MB |
-| dummy-5MB.pdf  |     393.97 ms |       0.447 ms |          0.429 ms |            0.012 ms |    19.91 MB |
-| dummy-10MB.pdf |     642.15 ms |       0.451 ms |          0.462 ms |            0.012 ms |    23.67 MB |
+| dummy-1MB.pdf  |     201.55 ms |       0.508 ms |          0.524 ms |           64.117 ms |    51.89 MB |
+| dummy-5MB.pdf  |     399.09 ms |       0.496 ms |          0.562 ms |           63.996 ms |    54.79 MB |
+| dummy-10MB.pdf |     651.30 ms |       0.500 ms |          0.644 ms |           63.351 ms |    63.21 MB |
 
 ### Evaluation Summary
 
 | Metric              | Value                        |
 | ------------------- | ---------------------------- |
-| QR generation time  | 407.93 ms (avg across files) |
-| Signature time      | 0.447 ms (avg across files)  |
-| Verification time   | 0.437 ms (avg across files)  |
-| Encryption overhead | 0.012 ms (avg across files)  |
-| Peak memory usage   | 20.13 MB (avg across files)  |
+| QR generation time  | 417.31 ms (avg across files) |
+| Signature time      | 0.501 ms (avg across files)  |
+| Verification time   | 0.577 ms (avg across files)  |
+| Encryption overhead | 63.82 ms (avg across files)  |
+| Peak memory usage   | 56.63 MB (avg across files)  |
 
 > **Key observations:**
 >
-> - ECDSA P-256 sign and verify stay sub-millisecond and are essentially flat across file sizes — they operate on the fixed 32-byte SHA3-256 digest, so cost is O(1) in document size by design.
-> - QR generation scales roughly linearly with PDF size (~188 ms at 1 MB → ~642 ms at 10 MB). The dominant cost is PDF re-embed + SHA3-256 hash of the final document bytes.
-> - Encryption overhead shown here reflects the deterministic local tlock simulator used by the integration/benchmark harness. Against the live Drand network the wall-clock cost is significantly higher (tens to hundreds of ms per encrypt, dominated by HTTP + chain round info).
-> - Peak heap grows with file size (16.80 → 23.67 MB for 1 → 10 MB PDFs) because `pdf-lib` loads the full document into memory to re-embed the QR before hashing.
+> - ECDSA P-256 sign and verify stay sub-millisecond and are essentially flat across file sizes — they operate on the fixed 32-byte SHA3-256 digest, so cost is O(1) in document size by design. Sub-millisecond run-to-run jitter (~±0.05 ms) is V8 JIT scheduling and OS thread noise, not a size effect.
+> - QR generation scales roughly linearly with PDF size (~202 ms at 1 MB → ~651 ms at 10 MB). Dominant cost is `pdf-lib` parse + QR re-embed + SHA3-256 hash of the final document bytes — all O(N) in file size.
+> - Encryption overhead is ~64 ms and flat across sizes because `tlock` operates on the fixed-size inner payload (UUID + hash + signature + filename), not the document. The constant ≈64 ms floor is dominated by the Drand HTTP round-trip (chain info + group public key); subsequent encrypts reuse the cached chain state but still pay network RTT.
+> - Peak heap grows with file size (51.89 → 63.21 MB for 1 → 10 MB PDFs) because `pdf-lib` loads the full document into memory to re-embed the QR before hashing. Absolute floor is higher than a minimal harness because the node test runner and the drand HTTP client retain their own buffers.
+>
+> **Why timings look "inconsistent" across runs:**
+>
+> - Only QR Generation and Peak Memory should scale with file size — they are O(N). Signature, Verification, and Encryption are O(1) by design (fixed-size inputs), so their absolute times look near-identical across 1/5/10 MB and any ordering (e.g. 5 MB faster than 1 MB on Sig) is measurement noise, not an architectural regression.
+> - Verification time shows a mild upward trend (0.52 → 0.64 ms) that is _not_ crypto cost — it's the QR re-read pass on the uploaded PDF bytes (jsQR decode scales with raster size), plus a larger hash input for the tamper check. The ECDSA verify itself remains flat.
+> - Encryption overhead can swing ±10–20 ms between runs depending on Drand network latency; the reported median smooths this but does not eliminate it.
 
 ## Future Works
 

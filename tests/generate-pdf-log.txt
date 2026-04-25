@@ -1,0 +1,29 @@
+Generating 10MB (~1679 pages)
+Saved: dataset/10mb.pdf | Actual: 9.95 MB
+
+Generating 20MB (~3359 pages)
+Saved: dataset/20mb.pdf | Actual: 19.90 MB
+
+Generating 30MB (~5039 pages)
+Saved: dataset/30mb.pdf | Actual: 29.86 MB
+
+Generating 40MB (~6719 pages)
+Saved: dataset/40mb.pdf | Actual: 39.82 MB
+
+Generating 50MB (~8399 pages)
+Saved: dataset/50mb.pdf | Actual: 49.78 MB
+
+Generating 60MB (~10079 pages)
+Saved: dataset/60mb.pdf | Actual: 59.74 MB
+
+Generating 70MB (~11759 pages)
+Saved: dataset/70mb.pdf | Actual: 69.70 MB
+
+Generating 80MB (~13438 pages)
+Saved: dataset/80mb.pdf | Actual: 79.65 MB
+
+Generating 90MB (~15118 pages)
+Saved: dataset/90mb.pdf | Actual: 89.61 MB
+
+Generating 100MB (~16798 pages)
+Saved: dataset/100mb.pdf | Actual: 99.57 MB
