@@ -10,6 +10,10 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
+
+ARG NUXT_APP_BASE_URL=/
+ENV NUXT_APP_BASE_URL=$NUXT_APP_BASE_URL
+
 RUN npm run build
 
 
