@@ -115,6 +115,41 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 12. Verifies inner ECDSA P-256 signature
 13. Compares document hash — returns `authentic` / `tampered` / `expired` / `cloned` status
 
+#### Clone Risk Scoring Flow
+
+Clone scoring is a behavioral signal. It does not replace cryptographic verification.
+
+1. Client scans QR and reaches `/r/:secure_id`.
+2. Server issues one-time token, then client posts `{ secure_id, token }` to `/api/verifier/verify`.
+3. Server atomically consumes token; invalid, expired, or reused tokens return `replay_blocked`.
+4. Server normalizes source IP into coarse network context:
+   - IPv4 → `/24`
+   - IPv6 → `/48`
+5. Server creates HMAC source fingerprint: `HMAC(secret, secure_id + normalized_source)`.
+6. Server calls `record_qr_scan(secure_id, source_fingerprint)`.
+7. SQL function takes an advisory transaction lock per QR to avoid concurrent aggregate overwrite.
+8. Scan audit row is inserted into `scan_logs` with `source_fingerprint`.
+9. `qr_scan_sources` is updated:
+   - existing source → increment source scan count and update `last_seen_at`
+   - new source → insert source row
+10. Previous aggregate is loaded from `qr_scan_stats`: scan count, unique source count, previous risk score, and last scan time.
+11. Time delta is computed from `now - last_scanned_at`.
+12. Time decay is applied with 24-hour half-life, so old suspicious scans lose weight.
+13. Event score is added:
+   - new source: `+45`
+   - known source: `+5`
+   - delta `<30s`: `+25`
+   - delta `<5m`: `+15`
+   - delta `<1h`: `+5`
+   - `scan_count >= 5` and delta `<5m`: `+10`
+14. New score is capped to `0..100`.
+15. Risk level is derived:
+   - `0-34`: `low`
+   - `35-69`: `medium`
+   - `70-100`: `high`
+16. Verification response includes `clone_risk_score`, `clone_risk_level`, `scan_count`, and `unique_source_count`.
+17. If cryptographic verification passes and risk level is `high`, final status becomes `cloned`; otherwise crypto result remains primary.
+
 #### Document Upload (PDF)
 
 1. Verifier uploads a PDF via `/api/verifier/verify-document`
