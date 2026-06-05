@@ -9,6 +9,7 @@ const route = useRoute()
 const supabase = useSupabaseClient()
 const error = ref('')
 
+/** Normalize post-login redirect target to an in-app relative path. */
 function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
   if (typeof value !== 'string') return fallback
   const candidate = value.trim()
@@ -18,6 +19,7 @@ function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
   return candidate
 }
 
+/** Complete OAuth flow by navigating to stored or query redirect path. */
 async function doRedirect() {
   const stored = sessionStorage.getItem('post_login_redirect')
   if (stored) sessionStorage.removeItem('post_login_redirect')
@@ -25,6 +27,7 @@ async function doRedirect() {
   await navigateTo(redirect, { replace: true })
 }
 
+// Wait for Supabase OAuth session then redirect user into app.
 onMounted(async () => {
   try {
     // Register the listener FIRST so we never miss SIGNED_IN if the PKCE

@@ -1,6 +1,7 @@
 import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 
+/** Return scan log rows for a document owned by the authenticated user. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Secure ID required')
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
 
   const { data, error } = await client
     .from('scan_logs')
-    .select('id, secure_id, scanned_at, source_ip')
+    .select('id, secure_id, scanned_at, source_ip, source_fingerprint')
     .eq('secure_id', id)
     .order('scanned_at', { ascending: false })
 

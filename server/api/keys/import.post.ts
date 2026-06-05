@@ -2,6 +2,7 @@ import { importPublicKeyPEM, importPrivateKeyPEM, computeFingerprint } from '~~/
 import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 
+/** Handle PEM key imports and normalize them into database storage format. */
 export default defineEventHandler(async (event) => {
   const formData = await readMultipartFormData(event)
   if (!formData) return fail('Form data required')

@@ -21,6 +21,8 @@ export interface QRPayloadRow {
   outer_signature: string    // base64
   timestamp: number
   key_pair_id: string
+  public_key?: string | null
+  public_key_fingerprint?: string | null
   issuer_id: string
   metadata: string
   valid_from: string
@@ -33,7 +35,10 @@ export interface ScanLogRow {
   secure_id: string
   scanned_at: string
   source_ip: string
+  source_fingerprint?: string
 }
+
+export type CloneRiskLevel = 'low' | 'medium' | 'high'
 
 // ─── API Response Types ───
 
@@ -77,6 +82,10 @@ export interface VerificationResult {
   public_key_hex?: string
   scan_count?: number
   unique_ip_count?: number
+  unique_source_count?: number
+  clone_risk_score?: number
+  clone_risk_level?: CloneRiskLevel
+  privacy_mode?: 'source_fingerprint'
   cloning_suspected?: boolean
 }
 
@@ -85,6 +94,7 @@ export interface ScanLog {
   secure_id: string
   scanned_at: string
   source_ip: string
+  source_fingerprint?: string
 }
 
 // ─── Frontend Types ───

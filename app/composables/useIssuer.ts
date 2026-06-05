@@ -1,5 +1,6 @@
 import type { KeyPairInfo, GenerateResult } from "#shared/types";
 
+/** Share issuer form state and actions for QR generation. */
 export function useIssuer() {
   const file = ref<File | null>(null);
   const fileName = ref("");
@@ -17,13 +18,16 @@ export function useIssuer() {
   const error = ref("");
   const keys = ref<KeyPairInfo[]>([]);
 
+  // Detect PDF uploads so issuer can embed QR into document bytes.
   const isPDF = computed(() => fileName.value.toLowerCase().endsWith(".pdf"));
 
+  /** Format Date into datetime-local input value. */
   function formatDatetimeLocal(d: Date): string {
     const pad = (n: number) => n.toString().padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  /** Apply common validity window presets to issuer form. */
   function setTimePreset(preset: string) {
     const now = new Date();
     validFrom.value = formatDatetimeLocal(now);
@@ -45,6 +49,7 @@ export function useIssuer() {
     validUntil.value = formatDatetimeLocal(end);
   }
 
+  /** Store selected document metadata in issuer form state. */
   function setFile(f: File) {
     file.value = f;
     fileName.value = f.name;
@@ -52,6 +57,7 @@ export function useIssuer() {
     error.value = "";
   }
 
+  /** Load active keys and select default signing key when available. */
   async function loadKeys() {
     try {
       const res = await $fetch<{ success: boolean; data: KeyPairInfo[] }>(
@@ -70,6 +76,7 @@ export function useIssuer() {
     }
   }
 
+  /** Submit issuer form to create signed QR payload and optional signed PDF. */
   async function generateQR() {
     if (
       !file.value ||
@@ -116,6 +123,7 @@ export function useIssuer() {
     }
   }
 
+  /** Download generated QR PNG from current issuer result. */
   function saveQR() {
     if (!result.value?.qr_code_base64) return;
     const link = document.createElement("a");
@@ -124,6 +132,7 @@ export function useIssuer() {
     link.click();
   }
 
+  /** Download generated PDF containing embedded secure QR. */
   function savePDF() {
     if (!result.value?.signed_pdf_base64) return;
     const bytes = Uint8Array.from(atob(result.value.signed_pdf_base64), (c) =>
@@ -138,6 +147,7 @@ export function useIssuer() {
     URL.revokeObjectURL(url);
   }
 
+  /** Reset issuer form output while preserving selected key and time window. */
   function reset() {
     file.value = null;
     fileName.value = "";

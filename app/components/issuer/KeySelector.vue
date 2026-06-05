@@ -12,6 +12,7 @@
     refresh: []
   }>()
 
+  // Only keys with private material can sign issuer payloads.
   const signingKeys = computed(() => props.keys.filter(k => k.has_private_key))
 </script>
 

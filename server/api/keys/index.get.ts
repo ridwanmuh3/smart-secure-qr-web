@@ -2,6 +2,7 @@ import type { KeyPairRow } from '#shared/types'
 import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 
+/** List key metadata for the authenticated user without exposing private key bytes. */
 export default defineEventHandler(async (event) => {
   const userId = await requireUserId(event)
   const client = await getSupabaseClient(event)

@@ -2,6 +2,7 @@ import { privateKeyToPEM } from '~~/server/utils/crypto'
 import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 
+/** Export an owned private key as PEM when server-side secret material exists. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')

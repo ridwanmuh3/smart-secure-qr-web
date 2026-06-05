@@ -1,5 +1,6 @@
 import { getSupabaseUser } from '~~/server/utils/supabase'
 
+/** Require authenticated Supabase user and return its user id. */
 export async function requireUserId(event: any): Promise<string> {
   const user = await getSupabaseUser(event)
   const userId = user?.id

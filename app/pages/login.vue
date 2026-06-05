@@ -11,6 +11,7 @@ const supabase = useSupabaseClient()
 const isLoading = ref(false)
 const error = ref('')
 
+/** Normalize redirect target so login cannot redirect to external origins. */
 function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
   if (typeof value !== 'string') return fallback
   const candidate = value.trim()
@@ -20,11 +21,13 @@ function getSafeRedirectPath(value: unknown, fallback = '/issuer') {
   return candidate
 }
 
+// Redirect already-authenticated users away from login.
 if (user.value) {
   const redirect = getSafeRedirectPath(route.query.redirect, '/issuer')
   await navigateTo(redirect, { replace: true })
 }
 
+/** Start Google OAuth login and remember desired in-app redirect. */
 async function loginWithGoogle() {
   isLoading.value = true
   error.value = ''

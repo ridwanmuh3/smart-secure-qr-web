@@ -1,6 +1,7 @@
 import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 
+/** Revoke an owned active key without deleting historical verification material. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')

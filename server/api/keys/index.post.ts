@@ -2,6 +2,7 @@ import { generateKeyPair, computeFingerprint } from "~~/server/utils/crypto";
 import { requireUserId } from "~~/server/utils/auth";
 import { getSupabaseClient } from "~~/server/utils/supabase";
 
+/** Handle key creation by rotating active key and storing a new P-256 pair. */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const name = body?.name?.trim();

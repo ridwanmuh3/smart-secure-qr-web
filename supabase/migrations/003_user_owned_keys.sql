@@ -37,20 +37,20 @@ DROP POLICY IF EXISTS "key_pairs_delete" ON key_pairs;
 
 CREATE POLICY "key_pairs_select_own"
   ON key_pairs FOR SELECT
-  USING (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id);
 
 CREATE POLICY "key_pairs_insert_own"
   ON key_pairs FOR INSERT
-  WITH CHECK (auth.uid()::text = owner_id::text);
+  WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "key_pairs_update_own"
   ON key_pairs FOR UPDATE
-  USING (auth.uid()::text = owner_id::text)
-  WITH CHECK (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id)
+  WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "key_pairs_delete_own"
   ON key_pairs FOR DELETE
-  USING (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id);
 
 DROP POLICY IF EXISTS "qr_payloads_select" ON qr_payloads;
 DROP POLICY IF EXISTS "qr_payloads_insert" ON qr_payloads;
@@ -59,17 +59,17 @@ DROP POLICY IF EXISTS "qr_payloads_delete" ON qr_payloads;
 
 CREATE POLICY "qr_payloads_select_own"
   ON qr_payloads FOR SELECT
-  USING (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id);
 
 CREATE POLICY "qr_payloads_insert_own"
   ON qr_payloads FOR INSERT
-  WITH CHECK (auth.uid()::text = owner_id::text);
+  WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "qr_payloads_update_own"
   ON qr_payloads FOR UPDATE
-  USING (auth.uid()::text = owner_id::text)
-  WITH CHECK (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id)
+  WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "qr_payloads_delete_own"
   ON qr_payloads FOR DELETE
-  USING (auth.uid()::text = owner_id::text);
+  USING (auth.uid() = owner_id);

@@ -8,6 +8,7 @@ const {
   setFile, setTimePreset, loadKeys, generateQR, saveQR, savePDF, reset,
 } = useIssuer()
 
+// Load signing keys when issuer page opens.
 onMounted(() => loadKeys())
 </script>
 

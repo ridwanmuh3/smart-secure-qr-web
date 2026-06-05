@@ -13,6 +13,7 @@
   const inputRef = ref<HTMLInputElement | null>(null)
   const isDragging = ref(false)
 
+  /** Emit file selected through hidden input and reset input value. */
   function handleChange(e: Event) {
     const target = e.target as HTMLInputElement
     const files = target.files
@@ -22,12 +23,14 @@
     }
   }
 
+  /** Emit file dropped onto upload area. */
   function handleDrop(e: DragEvent) {
     isDragging.value = false
     const files = e.dataTransfer?.files
     if (files?.length) emit('select', files[0] as File)
   }
 
+  /** Format selected file size for uploader preview. */
   function formatSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`

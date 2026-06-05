@@ -17,8 +17,10 @@
 
   // Use a key to force remount the scanner when re-entering camera tab
   const scannerKey = ref(0);
+  // Track active camera tab so scanner mounts only while visible.
   const isCameraActive = computed(() => activeTab.value === "camera");
 
+  // Refresh scanner instance after leaving camera tab.
   watch(activeTab, (_newTab, oldTab) => {
     // When switching away from camera, increment key so next time it remounts fresh
     if (oldTab === "camera") {
@@ -26,6 +28,7 @@
     }
   });
 
+  /** Read selected PDF file and start document verification. */
   function handleDocUpload(e: Event) {
     const target = e.target as HTMLInputElement;
     const file = target.files?.[0];
@@ -35,6 +38,7 @@
     }
   }
 
+  /** Read selected QR image file and start image verification. */
   function handleImgUpload(e: Event) {
     const target = e.target as HTMLInputElement;
     const file = target.files?.[0];

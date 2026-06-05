@@ -9,7 +9,7 @@
   const isStarting = ref(true)
   const errorMsg = ref('')
 
-  // Stops and clears the scanner exactly once. Safe to call multiple times.
+  /** Stop and clear camera scanner once; safe for remount/unmount races. */
   async function stopScanner() {
     const s = scannerRef.value
     if (!s) return
@@ -18,6 +18,7 @@
     try { await s.clear() } catch { /* DOM already gone */ }
   }
 
+  // Start camera scanner after browser DOM is ready.
   onMounted(async () => {
     try {
       // cspell:ignore Html5Qrcode qrbox
@@ -43,6 +44,7 @@
   // Guaranteed to fire when the component is removed from the DOM (v-if toggle).
   onUnmounted(stopScanner)
 
+  /** Convert scanner startup errors into user-facing camera messages. */
   function handleScannerError(err: any) {
     isStarting.value = false
     const msg = err?.message || err

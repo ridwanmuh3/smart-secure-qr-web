@@ -32,6 +32,8 @@ import {
   isValidUuid,
   isValidToken,
   getSafeRedirectPath,
+  normalizeScanSource,
+  fingerprintScanSource,
 } from "../server/utils/security.js";
 
 // ─── Helpers ───
@@ -352,6 +354,23 @@ describe("security: getSafeRedirectPath", () => {
   });
   it("respects custom fallback", () => {
     assert.equal(getSafeRedirectPath(null as any, "/home"), "/home");
+  });
+});
+
+describe("security: scan source fingerprint", () => {
+  it("normalizes IPv4 source to /24 prefix", () => {
+    assert.equal(normalizeScanSource("::ffff:192.168.10.25"), "192.168.10.0/24");
+  });
+
+  it("produces stable fingerprint per secure_id and source", () => {
+    const secureId = randomUUID();
+    const a = fingerprintScanSource(secureId, "203.0.113.10");
+    const b = fingerprintScanSource(secureId, "203.0.113.20");
+    const c = fingerprintScanSource(randomUUID(), "203.0.113.10");
+
+    assert.equal(a, b);
+    assert.notEqual(a, c);
+    assert.match(a, /^[0-9a-f]{64}$/);
   });
 });
 

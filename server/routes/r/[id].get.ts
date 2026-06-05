@@ -1,7 +1,8 @@
 import crypto from 'node:crypto'
-import { isValidUuid } from '~~/server/utils/security'
+import { fingerprintScanSource, isValidUuid } from '~~/server/utils/security'
 import { getSupabaseClient, getSupabaseUser } from '~~/server/utils/supabase'
 
+/** Handle scanned QR redirect and issue a one-time verification token. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id || !isValidUuid(id)) {
@@ -31,19 +32,15 @@ export default defineEventHandler(async (event) => {
   const ttlSeconds = Number(process.env.NUXT_VERIFY_TOKEN_TTL_SEC || 90)
   const expiresAt = new Date(Date.now() + Math.max(ttlSeconds, 10) * 1000).toISOString()
   const sourceIP = getClientIP(event)
+  const sourceFingerprint = fingerprintScanSource(id, sourceIP)
 
   await client.from('verification_tokens').insert({
     secure_id: id,
     token_hash: tokenHash,
     expires_at: expiresAt,
-    source_ip: sourceIP,
+    source_ip: '',
+    source_fingerprint: sourceFingerprint,
   })
-
-  // Keep token table compact and reduce stale-token replay window.
-  await client
-    .from('verification_tokens')
-    .delete()
-    .lt('expires_at', new Date(Date.now() - 60_000).toISOString())
 
   return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(rawToken)}`, 302)
 })

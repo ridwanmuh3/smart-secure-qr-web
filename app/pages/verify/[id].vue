@@ -8,12 +8,14 @@
 
   const route = useRoute()
   const secureId = route.params.id as string
+  // Read one-time verification token from redirected QR URL.
   const routeToken = computed(() => String(route.query.token || ''))
 
   const isLoading = ref(true)
   const result = ref<VerificationResult | null>(null)
   const error = ref('')
 
+  // Verify scanned QR after route token is available.
   onMounted(async () => {
     // No token → the URL was accessed directly or the token was stripped.
     // Redirect through /r/:id to get a fresh one-time token.
@@ -39,6 +41,7 @@
     }
   })
 
+  // Map verification status to icon and color classes.
   const statusConfig = computed(() => {
     if (!result.value) return null
     switch (result.value.status) {
@@ -52,12 +55,14 @@
     }
   })
 
+  /** Format verification timestamps for display. */
   function formatDate(d?: string) {
     if (!d) return '-'
     try { return new Date(d).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }) }
     catch { return d }
   }
 
+  /** Format document byte size for display. */
   function formatSize(bytes?: number) {
     if (!bytes) return '-'
     if (bytes < 1024) return `${bytes} B`
@@ -110,7 +115,7 @@
         <div v-if="result.cloning_suspected"
           class="p-3.5 bg-orange-50 border border-orange-300 rounded-xl text-sm text-orange-800 text-center font-medium">
           <Icon icon="lucide:copy-x" class="inline w-4 h-4 mr-1" />
-          Scanned from {{ result.unique_ip_count }} unique sources ({{ result.scan_count }} total). This QR may have been cloned.
+          Clone risk {{ result.clone_risk_level || 'medium' }} — score {{ result.clone_risk_score ?? 0 }}/100 from {{ result.unique_source_count ?? result.unique_ip_count }} unique sources.
         </div>
 
         <!-- High scan count warning (no cloning) -->
@@ -138,6 +143,8 @@
                 result.document_hash }}</span></div>
           <div v-if="result.scan_count" class="flex justify-between"><span class="text-gray-500">Total Scans</span><span
               class="text-gray-700">{{ result.scan_count }}</span></div>
+          <div v-if="result.clone_risk_level" class="flex justify-between"><span class="text-gray-500">Clone Risk</span><span
+              class="text-gray-700">{{ result.clone_risk_level }} ({{ result.clone_risk_score }}/100)</span></div>
         </div>
       </div>
 

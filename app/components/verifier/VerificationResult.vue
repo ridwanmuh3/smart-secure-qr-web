@@ -10,6 +10,7 @@
     reset: []
   }>()
 
+  // Map verification status to display icon, label, and color classes.
   const statusConfig = computed(() => {
     switch (props.result.status) {
       case 'authentic':
@@ -29,12 +30,14 @@
     }
   })
 
+  /** Format verification timestamps for detail rows. */
   function formatDate(d?: string) {
     if (!d) return '-'
     try { return new Date(d).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }) }
     catch { return d }
   }
 
+  /** Format document byte size for detail rows. */
   function formatSize(bytes?: number) {
     if (!bytes) return '-'
     if (bytes < 1024) return `${bytes} B`
@@ -56,7 +59,7 @@
     <div v-if="result.cloning_suspected"
       class="p-3.5 bg-orange-50 border border-orange-300 rounded-xl text-sm text-orange-800 font-medium">
       <Icon icon="lucide:copy-check" class="inline w-4 h-4 mr-1" />
-      QR cloning detected — scanned from {{ result.unique_ip_count }} unique sources ({{ result.scan_count }} total scans). This QR code may have been duplicated.
+      Clone risk {{ result.clone_risk_level || 'medium' }} — score {{ result.clone_risk_score ?? 0 }}/100 from {{ result.unique_source_count ?? result.unique_ip_count }} unique sources.
     </div>
 
     <!-- High scan count warning (non-cloning) -->
@@ -93,6 +96,8 @@
         result.scan_count }}</span></div>
       <div v-if="result.unique_ip_count" class="flex justify-between"><span class="text-gray-500">Unique Sources</span><span
           :class="result.cloning_suspected ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.unique_ip_count }}</span></div>
+      <div v-if="result.clone_risk_level" class="flex justify-between"><span class="text-gray-500">Clone Risk</span><span
+          :class="result.clone_risk_level === 'high' ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.clone_risk_level }} ({{ result.clone_risk_score }}/100)</span></div>
     </div>
 
     <div class="flex justify-center">

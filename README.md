@@ -50,6 +50,9 @@ NUXT_PUBLIC_BASE_URL=http://localhost:3000
 
 # Optional: one-time token TTL in seconds (default: 90)
 NUXT_VERIFY_TOKEN_TTL_SEC=90
+
+# Optional but recommended: stable HMAC key for scan-source fingerprints
+NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
 ```
 
 ### Database Setup
@@ -62,6 +65,7 @@ Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor
    - [`supabase/migrations/002_verification_tokens.sql`](supabase/migrations/002_verification_tokens.sql) — adds `verification_tokens` table for one-time token replay protection
    - [`supabase/migrations/003_user_owned_keys.sql`](supabase/migrations/003_user_owned_keys.sql) — adds `owner_id` and `revoked_at` to keys and payloads; enforces per-user ownership RLS
    - [`supabase/migrations/004_harden_verification_rls.sql`](supabase/migrations/004_harden_verification_rls.sql) — tightens RLS on `scan_logs` and `verification_tokens` to owner-only access
+   - [`supabase/migrations/005_scan_risk_optimization.sql`](supabase/migrations/005_scan_risk_optimization.sql) — adds public key snapshots, source fingerprints, aggregate scan stats, and time-decay clone risk scoring
 
 ## Development
 
@@ -101,10 +105,10 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 2. Unauthenticated users are redirected to `/login?redirect=/r/:id` first
 3. Server generates a **short-lived one-time token** (default 90 s TTL), stores its SHA-256 hash in the `verification_tokens` table, then redirects to `/verify/:id?token=<raw_token>`
 4. `/verify/:id` page POSTs `{ secure_id, token }` to `/api/verifier/verify`
-5. Server validates the token (existence, expiry, not yet consumed), then **atomically consumes** it — only the first request claiming the token proceeds
-6. Scan logged with timestamp and source IP in `scan_logs`
+5. Server atomically consumes the token with expiry and unused-token checks — only the first request claiming the token proceeds
+6. Scan is logged with timestamp and HMAC source fingerprint in `scan_logs`
 7. Server retrieves the cryptographic payload from Supabase
-8. **QR cloning detection** — unique IP count ≥ 2 → `cloned` status returned alongside verification result
+8. **QR cloning detection** — `record_qr_scan` updates `qr_scan_sources` + `qr_scan_stats` and returns a time-decayed clone risk score
 9. Checks temporal validity (not-yet-valid / expired)
 10. Verifies outer ECDSA P-256 signature
 11. Decrypts time-locked inner payload via Drand
@@ -138,7 +142,7 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 | Attack             | Result            | Mechanism                                                                                                                                                |
 | ------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **QR Cloning**     | Detection Success | Scan logging with source IP; unique IP count ≥ 2 triggers `cloned` warning                                                                               |
+| **QR Cloning**     | Detection Success | HMAC source fingerprinting, aggregate scan stats, and time-decayed clone risk scoring                                                                     |
 | **Replay Attack**  | Blocked           | One-time cryptographic token issued per `/r/:id` visit; token is atomically consumed on first use — subsequent requests with the same token are rejected |
 | **Tampering**      | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison                                                                       |
 | **Early Access**   | Denied            | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption before `valid_from`                                                 |
@@ -150,15 +154,21 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 | Table                 | Purpose                                                              |
 | --------------------- | -------------------------------------------------------------------- |
 | `key_pairs`           | ECDSA P-256 key pairs, user-owned, supports revocation               |
-| `qr_payloads`         | Signed + encrypted document payloads, user-owned                     |
-| `scan_logs`           | Physical QR scan events (source IP, timestamp) for cloning detection |
+| `qr_payloads`         | Signed + encrypted document payloads, user-owned, includes public key snapshot |
+| `scan_logs`           | Physical QR scan audit events using source fingerprints for new scans |
+| `qr_scan_sources`     | One row per QR/source fingerprint for scalable unique-source counting |
+| `qr_scan_stats`       | Aggregate scan count, unique source count, and time-decayed clone risk |
 | `verification_tokens` | Short-lived one-time tokens for replay attack prevention             |
+
+Expired verification tokens are not deleted during scan requests. Run
+`select public.cleanup_expired_verification_tokens();` from a scheduled
+Supabase maintenance job to compact old token rows.
 
 ## Testing
 
 Tests use Node's built-in test runner with TypeScript via `tsx`.
 
-- [`tests/unit.test.ts`](tests/unit.test.ts) — Unit tests for crypto primitives (SHA3-256, ECDSA sign/verify, PEM roundtrip), QR generate/decode, PDF embed/extract, security validators (UUID / token / safe redirect). The Drand tlock roundtrip is network-gated and skipped by default.
+- [`tests/unit.test.ts`](tests/unit.test.ts) — Unit tests for crypto primitives (SHA3-256, ECDSA sign/verify, PEM roundtrip), QR generate/decode, PDF embed/extract, security validators (UUID / token / safe redirect / scan source fingerprint). The Drand tlock roundtrip is network-gated and skipped by default.
 - [`tests/integration.test.ts`](tests/integration.test.ts) — End-to-end issuer → verifier pipeline (authentic roundtrip, tamper detection, time-window enforcement, replay + cloning guards, wrong-key rejection). Uses an in-memory store and a deterministic local tlock simulator so results isolate to pipeline logic. Includes a stability-hardened PDF size-monotone timing block.
 - [`tests/benchmark-metrics.ts`](tests/benchmark-metrics.ts) — Cross-file performance benchmark (hash, sign, verify, QR gen/decode, PDF embed, tlock encrypt/decrypt, full pipeline). Warmup + cold-start discard + median reporting for stability.
 - [`tests/benchmark.ts`](tests/benchmark.ts) — Standalone crypto comparison benchmark (RSA-2048 vs ECDSA-P256 vs Ed25519) on 1 MB input.
@@ -215,13 +225,9 @@ Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol:
 > - Verification time shows a mild upward trend (0.52 → 0.64 ms) that is _not_ crypto cost — it's the QR re-read pass on the uploaded PDF bytes (jsQR decode scales with raster size), plus a larger hash input for the tamper check. The ECDSA verify itself remains flat.
 > - Encryption overhead can swing ±10–20 ms between runs depending on Drand network latency; the reported median smooths this but does not eliminate it.
 
-## Future Works
+## Research Roadmap
 
-- **Blockchain-Based Verification** — Anchor document hashes and signature proofs on-chain (e.g., Ethereum or a permissioned ledger) to provide an immutable, decentralized audit trail. This eliminates single-point-of-trust dependency on the issuing server and enables third-party verifiability without backend access.
-
-- **Post-Quantum Digital Signatures** — Migrate from ECDSA P-256 to lattice-based or hash-based signature schemes (e.g., CRYSTALS-Dilithium, SPHINCS+) to ensure long-term cryptographic resilience against quantum adversaries. The dual-signature architecture is designed to accommodate algorithm-agile upgrades without breaking the verification protocol.
-
-- **Decentralized Verification Network** — Replace the centralized database backend with a distributed verification protocol (e.g., IPFS-backed payload storage combined with smart contract-based access control) so that any participant in the network can independently verify a QR code without relying on a single server or database instance.
+Research roadmap dan ide riset dipisahkan ke [`RESEARCH.md`](RESEARCH.md) agar README utama tetap fokus pada setup, arsitektur, testing, dan benchmark.
 
 ## License
 

@@ -2,6 +2,7 @@ import { readQRFromImage } from "~~/server/utils/qr";
 import { verifySecureId } from "~~/server/api/verifier/verify.post";
 import { isValidUuid } from "~~/server/utils/security";
 
+/** Handle uploaded QR images by decoding secure_id and running server verification. */
 export default defineEventHandler(async (event) => {
   const maxUploadBytes = 10 * 1024 * 1024; // 10MB
   const formData = await readMultipartFormData(event);

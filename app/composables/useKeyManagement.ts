@@ -1,10 +1,12 @@
 import type { KeyPairInfo } from '#shared/types'
 
+/** Share key management state and API actions across key-related views. */
 export function useKeyManagement() {
   const keys = ref<KeyPairInfo[]>([])
   const isLoading = ref(false)
   const error = ref('')
 
+  /** Load current user's key list from the server. */
   async function loadKeys() {
     isLoading.value = true
     try {
@@ -19,6 +21,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Create a new signing key and refresh key list. */
   async function generateKey(name: string) {
     try {
       await $fetch('/api/keys', { method: 'POST', body: { name } })
@@ -29,6 +32,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Revoke an existing key and refresh key list. */
   async function deleteKey(id: string) {
     try {
       await $fetch(`/api/keys/${id}`, { method: 'DELETE' })
@@ -39,6 +43,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Mark a key as default for issuer signing. */
   async function setDefault(id: string) {
     try {
       await $fetch(`/api/keys/${id}/default`, { method: 'PUT' })
@@ -49,6 +54,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Download public key PEM for an owned key. */
   async function exportKey(id: string) {
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/public`, { responseType: 'blob' })
@@ -64,6 +70,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Download private key PEM for an owned key when available. */
   async function exportPrivate(id: string) {
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/private`, { responseType: 'blob' })
@@ -79,6 +86,7 @@ export function useKeyManagement() {
     }
   }
 
+  /** Import public or private PEM key and refresh key list. */
   async function importKey(name: string, file: File, keyType: string = 'public') {
     try {
       const formData = new FormData()

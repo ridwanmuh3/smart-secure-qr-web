@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 const _privKeyCache = new Map<string, crypto.KeyObject>();
 const _pubKeyCache = new Map<string, crypto.KeyObject>();
 
+/** Parse and cache a base64 PKCS8 private key for repeated signing. */
 function _getPrivKey(privateKeyB64: string): crypto.KeyObject {
   let k = _privKeyCache.get(privateKeyB64);
   if (!k) {
@@ -18,6 +19,7 @@ function _getPrivKey(privateKeyB64: string): crypto.KeyObject {
   return k;
 }
 
+/** Parse and cache a raw base64 P-256 public key for repeated verification. */
 function _getPubKey(publicKeyB64: string): crypto.KeyObject {
   let k = _pubKeyCache.get(publicKeyB64);
   if (!k) {
@@ -31,6 +33,7 @@ function _getPubKey(publicKeyB64: string): crypto.KeyObject {
 
 // ─── SHA3-256 Hashing ───
 
+/** Hash document bytes with SHA3-256 using chunked updates to bound copy size. */
 export function hashSHA3(data: Buffer): string {
   const hash = crypto.createHash("sha3-256");
   const chunkSize = 64 * 1024;
@@ -51,6 +54,7 @@ export interface KeyPair {
   privateKeyB64: string;
 }
 
+/** Generate an ECDSA P-256 key pair and expose raw/base64 values for storage. */
 export async function generateKeyPair(): Promise<KeyPair> {
   return new Promise<KeyPair>((resolve, reject) => {
     crypto.generateKeyPair(
@@ -81,6 +85,7 @@ export async function generateKeyPair(): Promise<KeyPair> {
 
 // ─── ECDSA P-256 Signing (SHA-256) ───
 
+/** Sign bytes with ECDSA P-256 using the stored private key. */
 export async function sign(
   privateKeyB64: string,
   data: Buffer,
@@ -88,6 +93,7 @@ export async function sign(
   return crypto.sign("sha256", data, _getPrivKey(privateKeyB64));
 }
 
+/** Verify ECDSA P-256 signature bytes against the stored public key. */
 export async function verify(
   publicKeyB64: string,
   data: Buffer,
@@ -98,6 +104,7 @@ export async function verify(
 
 // ─── Key Fingerprint ───
 
+/** Compute short display fingerprint from a raw public key. */
 export function computeFingerprint(publicKeyB64: string): string {
   const raw = Buffer.from(publicKeyB64, "base64");
   const hash = crypto.createHash("sha256").update(raw).digest("hex");
@@ -106,6 +113,7 @@ export function computeFingerprint(publicKeyB64: string): string {
 
 // ─── PEM Export / Import ───
 
+/** Convert raw base64 public key storage format to PEM for download/import. */
 export function publicKeyToPEM(publicKeyB64: string): string {
   const rawPub = Buffer.from(publicKeyB64, "base64");
   const spkiDer = wrapRawPublicKey(rawPub);
@@ -117,6 +125,7 @@ export function publicKeyToPEM(publicKeyB64: string): string {
   return keyObj.export({ type: "spki", format: "pem" }) as string;
 }
 
+/** Convert stored PKCS8 private key DER to PEM for download/import. */
 export function privateKeyToPEM(privateKeyB64: string): string {
   const privDer = Buffer.from(privateKeyB64, "base64");
   const keyObj = crypto.createPrivateKey({
@@ -127,6 +136,7 @@ export function privateKeyToPEM(privateKeyB64: string): string {
   return keyObj.export({ type: "pkcs8", format: "pem" }) as string;
 }
 
+/** Import a PEM public key and normalize it to raw base64 storage format. */
 export function importPublicKeyPEM(pem: string): { publicKeyB64: string } {
   const keyObj = crypto.createPublicKey(pem);
   const der = keyObj.export({ type: "spki", format: "der" });
@@ -134,6 +144,7 @@ export function importPublicKeyPEM(pem: string): { publicKeyB64: string } {
   return { publicKeyB64: rawPub.toString("base64") };
 }
 
+/** Import a PEM private key and derive both public/private storage values. */
 export function importPrivateKeyPEM(pem: string): {
   publicKeyB64: string;
   privateKeyB64: string;
@@ -161,10 +172,12 @@ const P256_SPKI_PREFIX = Buffer.from(
   "hex",
 );
 
+/** Wrap raw P-256 point bytes with SPKI DER prefix for Node crypto. */
 function wrapRawPublicKey(rawPub: Buffer): Buffer {
   return Buffer.concat([P256_SPKI_PREFIX, rawPub]);
 }
 
+/** Extract raw uncompressed P-256 point bytes from SPKI DER. */
 function extractRawPublicKey(spkiDer: Buffer): Buffer {
   // The raw public key (65 bytes for uncompressed P-256) is at the end of the SPKI DER
   // SPKI prefix for P-256 is 26 bytes, so raw key starts at offset 26

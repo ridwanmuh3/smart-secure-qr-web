@@ -23,8 +23,10 @@
 
   const sizes = [20, 30, 40, 50]
 
+  // Resolve selected QR position to a human-readable label.
   const posLabel = computed(() => positions.find(p => p.value === props.position)?.label || props.position)
 
+  // Place preview QR marker in the selected document corner.
   const qrStyle = computed(() => {
     const s: Record<string, string> = { position: 'absolute', width: '24px', height: '24px' }
     if (props.position.includes('top')) s.top = '8px'

@@ -1,3 +1,4 @@
+/** Protect all app routes except login/OAuth by requiring Supabase session. */
 export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/login' || to.path === '/oauth/google') return
 

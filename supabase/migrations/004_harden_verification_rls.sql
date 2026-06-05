@@ -12,7 +12,7 @@ CREATE POLICY "scan_logs_select_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = scan_logs.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   );
 
@@ -23,7 +23,7 @@ CREATE POLICY "scan_logs_insert_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = scan_logs.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   );
 
@@ -40,7 +40,7 @@ CREATE POLICY "verification_tokens_select_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = verification_tokens.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   );
 
@@ -51,7 +51,7 @@ CREATE POLICY "verification_tokens_insert_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = verification_tokens.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   );
 
@@ -62,7 +62,7 @@ CREATE POLICY "verification_tokens_update_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = verification_tokens.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   )
   WITH CHECK (
@@ -70,6 +70,6 @@ CREATE POLICY "verification_tokens_update_owner"
       SELECT 1
       FROM qr_payloads q
       WHERE q.secure_id = verification_tokens.secure_id
-        AND q.owner_id::text = auth.uid()::text
+        AND q.owner_id = auth.uid()
     )
   );

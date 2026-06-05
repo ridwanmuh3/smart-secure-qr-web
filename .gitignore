@@ -9,3 +9,5 @@ dist
 .DS_Store
 tests/dataset
 supabase/*
+!supabase/migrations/
+!supabase/migrations/*.sql

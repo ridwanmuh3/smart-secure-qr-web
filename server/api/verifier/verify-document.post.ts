@@ -3,6 +3,7 @@ import { verifySecureId } from "~~/server/api/verifier/verify.post";
 import { hashSHA3 } from "~~/server/utils/crypto";
 import { isValidUuid } from "~~/server/utils/security";
 
+/** Handle uploaded PDFs by extracting secure_id and comparing signed document hash. */
 export default defineEventHandler(async (event) => {
   const maxUploadBytes = 20 * 1024 * 1024; // 20MB
   const formData = await readMultipartFormData(event);

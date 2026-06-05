@@ -1,11 +1,13 @@
 import type { VerificationResult } from "#shared/types";
 
+/** Share verifier state and actions for document, image, and camera workflows. */
 export function useVerifier() {
   const isVerifying = ref(false);
   const verificationResult = ref<VerificationResult | null>(null);
   const error = ref("");
   const activeTab = ref<"document" | "image" | "camera">("document");
 
+  /** Upload PDF document and verify embedded secure_id plus document hash. */
   async function verifyFromDocument(file: File) {
     isVerifying.value = true;
     error.value = "";
@@ -28,6 +30,7 @@ export function useVerifier() {
     }
   }
 
+  /** Upload QR image and verify the decoded secure_id. */
   async function verifyFromImage(file: File) {
     isVerifying.value = true;
     error.value = "";
@@ -52,6 +55,7 @@ export function useVerifier() {
     }
   }
 
+  /** Route camera scan output through the one-time-token URL verification flow. */
   async function verifyFromData(qrData: string) {
     // Camera mode now follows URL-based token flow:
     // scan -> /r/:id -> /verify/:id?token=... -> one-time token validation.
@@ -64,6 +68,7 @@ export function useVerifier() {
       "Invalid QR payload. Please scan the original document QR URL.";
   }
 
+  /** Clear current verifier result and error state for a fresh attempt. */
   function reset() {
     verificationResult.value = null;
     error.value = "";

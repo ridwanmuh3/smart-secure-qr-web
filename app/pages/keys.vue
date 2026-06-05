@@ -14,8 +14,10 @@ const importKeyName = ref('')
 const importType = ref<'public' | 'secret'>('public')
 const importFile = ref<File | null>(null)
 
+// Load key list when key management page opens.
 onMounted(() => loadKeys())
 
+/** Submit create-key dialog and close it after success path. */
 async function handleGenerate() {
   if (!newKeyName.value.trim()) return
   await generateKey(newKeyName.value.trim())
@@ -23,6 +25,7 @@ async function handleGenerate() {
   showGenDialog.value = false
 }
 
+/** Submit import-key dialog and clear selected PEM file. */
 async function handleImport() {
   if (!importKeyName.value.trim() || !importFile.value) return
   await importKey(importKeyName.value.trim(), importFile.value, importType.value)
@@ -31,11 +34,13 @@ async function handleImport() {
   showImportDialog.value = false
 }
 
+/** Store selected PEM file from import dialog input. */
 function handleImportFile(e: Event) {
   const target = e.target as HTMLInputElement
   if (target.files?.[0]) importFile.value = target.files[0]
 }
 
+/** Format key creation date for compact list display. */
 function formatDate(d: string) {
   try { return new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) }
   catch { return d }

@@ -18,6 +18,7 @@ const emit = defineEmits<{
   reset: []
 }>()
 
+// Build object URL for signed PDF preview from base64 response.
 const pdfUrl = computed(() => {
   if (!props.signedPdfBase64) return ''
   try {
@@ -28,6 +29,7 @@ const pdfUrl = computed(() => {
   catch { return '' }
 })
 
+/** Format validity window timestamps for result details. */
 function formatDate(d: string) {
   try {
     return new Date(d).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })
@@ -35,6 +37,7 @@ function formatDate(d: string) {
   catch { return d }
 }
 
+// Revoke PDF object URL when result component leaves DOM.
 onUnmounted(() => {
   if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value)
 })

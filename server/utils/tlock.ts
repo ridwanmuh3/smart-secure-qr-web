@@ -13,6 +13,7 @@ const DRAND_URL = `https://api.drand.sh/${CHAIN_HASH}`
 let chain: HttpCachingChain | null = null
 let client: HttpChainClient | null = null
 
+/** Reuse drand/tlock client objects across requests to avoid repeated setup. */
 function getClient() {
   if (!chain || !client) {
     chain = new HttpCachingChain(DRAND_URL)

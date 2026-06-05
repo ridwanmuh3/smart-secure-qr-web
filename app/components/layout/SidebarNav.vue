@@ -12,6 +12,7 @@
     { path: '/keys', label: 'Manage Keys', icon: 'lucide:key-round' },
   ]
 
+  // Prefer full name, then email, for the authenticated user label.
   const userLabel = computed(() => {
     const meta = user.value?.user_metadata
     const displayName = typeof meta?.full_name === 'string' ? meta.full_name : ''
@@ -19,6 +20,7 @@
     return displayName || email || 'Authenticated User'
   })
 
+  /** Sign out current user and return to login page. */
   async function logout() {
     isLoggingOut.value = true
     await supabase.auth.signOut()

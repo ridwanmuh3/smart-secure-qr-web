@@ -6,12 +6,13 @@ import { embedQRInPDF } from "~~/server/utils/pdf";
 import { requireUserId } from "~~/server/utils/auth";
 import { getSupabaseClient } from "~~/server/utils/supabase";
 
+/** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
   const maxUploadBytes = 20 * 1024 * 1024; // 20MB
   const formData = await readMultipartFormData(event);
   if (!formData) return fail("Multipart form data required");
 
-  // Parse fields
+  // Parse multipart fields into typed issuer inputs.
   const field = (name: string) =>
     formData.find((f) => f.name === name)?.data?.toString() || "";
   const keyPairId = field("key_pair_id");
@@ -54,7 +55,7 @@ export default defineEventHandler(async (event) => {
   const client = await getSupabaseClient(event);
   const { data: keyRow, error: keyErr } = await client
     .from("key_pairs")
-    .select("public_key, private_key")
+    .select("public_key, private_key, fingerprint")
     .eq("id", keyPairId)
     .eq("owner_id", userId)
     .is("revoked_at", null)
@@ -133,6 +134,8 @@ export default defineEventHandler(async (event) => {
     outer_signature: outerSig.toString("base64"),
     timestamp,
     key_pair_id: keyPairId,
+    public_key: keyRow.public_key,
+    public_key_fingerprint: keyRow.fingerprint,
     owner_id: userId,
     issuer_id: issuerId,
     metadata,
