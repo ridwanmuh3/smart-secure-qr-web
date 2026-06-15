@@ -132,7 +132,7 @@ tasks:
     desc: Verify required env vars are set
     cmd: |
       MISSING=0
-      for VAR in DOMAIN SUPABASE_URL SUPABASE_SERVICE_KEY; do
+      for VAR in DOMAIN SUPABASE_URL; do
         if [ -z "$(eval echo \$$VAR)" ]; then
           echo "MISSING: $VAR"
           MISSING=1
@@ -140,4 +140,10 @@ tasks:
           echo "OK:      $VAR"
         fi
       done
+      if [ -z "$SUPABASE_SERVICE_KEY" ] && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+        echo "MISSING: SUPABASE_SERVICE_KEY or SUPABASE_SERVICE_ROLE_KEY"
+        MISSING=1
+      else
+        echo "OK:      Supabase service-role key"
+      fi
       [ $MISSING -eq 1 ] && exit 1 || echo "All required env vars present."

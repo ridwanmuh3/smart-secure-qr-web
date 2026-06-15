@@ -32,6 +32,7 @@ import {
   normalizeScanSource,
   fingerprintScanSource,
 } from "../server/utils/security.js";
+import { resolveSupabaseConfig } from "../server/utils/supabase.js";
 
 // ─── Helpers ───
 
@@ -59,6 +60,37 @@ async function buildInnerPayload(
     Buffer.from(fileName, "utf-8"),
   ]);
 }
+
+// ─── Supabase ───
+
+describe("supabase: server configuration", () => {
+  it("accepts standard service-role key name", () => {
+    assert.deepEqual(
+      resolveSupabaseConfig({
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+      }),
+      {
+        url: "https://example.supabase.co",
+        serviceKey: "service-role-key",
+      },
+    );
+  });
+
+  it("keeps legacy service key precedence", () => {
+    assert.deepEqual(
+      resolveSupabaseConfig({
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_KEY: "legacy-key",
+        SUPABASE_SERVICE_ROLE_KEY: "standard-key",
+      }),
+      {
+        url: "https://example.supabase.co",
+        serviceKey: "legacy-key",
+      },
+    );
+  });
+});
 
 // ─── crypto ───
 
