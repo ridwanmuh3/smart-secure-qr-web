@@ -7,28 +7,15 @@ export default defineNuxtConfig({
     compatibilityVersion: 4,
   },
 
-  modules: ["@nuxtjs/supabase"],
-
   css: ["~/assets/css/main.css"],
 
   vite: {
     plugins: [tailwindcss()],
   },
 
-  supabase: {
-    redirect: false,
-  },
-
   nitro: {
     experimental: {
       asyncContext: true,
-    },
-  },
-
-  runtimeConfig: {
-    public: {
-      supabaseUrl: process.env.SUPABASE_URL,
-      supabaseKey: process.env.SUPABASE_KEY,
     },
   },
 

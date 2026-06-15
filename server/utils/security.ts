@@ -14,17 +14,6 @@ export function isValidToken(value: string): boolean {
   return BASE64URL_TOKEN_REGEX.test(value)
 }
 
-/** Normalize redirect target to an in-app relative path to block open redirects. */
-export function getSafeRedirectPath(value: unknown, fallback = '/issuer'): string {
-  if (typeof value !== 'string') return fallback
-  const candidate = value.trim()
-  // Only allow relative in-app paths to prevent open redirect/session phishing.
-  if (!candidate.startsWith('/')) return fallback
-  if (candidate.startsWith('//')) return fallback
-  if (candidate.includes('://')) return fallback
-  return candidate
-}
-
 /** Reduce IP precision before fingerprinting to avoid storing raw client IPs. */
 export function normalizeScanSource(sourceIP: string): string {
   const candidate = sourceIP.trim().replace(/^::ffff:/, '')
@@ -48,7 +37,6 @@ export function fingerprintScanSource(secureId: string, sourceIP: string): strin
   const secret =
     process.env.NUXT_SCAN_FINGERPRINT_SECRET ||
     process.env.SUPABASE_SERVICE_KEY ||
-    process.env.SUPABASE_KEY ||
     'development-scan-fingerprint-secret'
 
   const normalized = normalizeScanSource(sourceIP)

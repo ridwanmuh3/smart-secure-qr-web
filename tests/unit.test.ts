@@ -1,9 +1,7 @@
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { PDFDocument } from "pdf-lib";
 
 import {
   hashSHA3,
@@ -31,18 +29,16 @@ import { tlockEncrypt, tlockDecrypt } from "../server/utils/tlock.js";
 import {
   isValidUuid,
   isValidToken,
-  getSafeRedirectPath,
   normalizeScanSource,
   fingerprintScanSource,
 } from "../server/utils/security.js";
 
 // ─── Helpers ───
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const DATASET_DIR = resolve(__dirname, "dataset");
-
-function loadDummyPDF(name = "dummy-file-1.pdf"): Buffer {
-  return readFileSync(resolve(DATASET_DIR, name));
+async function createDummyPDF(): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([595, 842]);
+  return Buffer.from(await pdf.save());
 }
 
 async function buildInnerPayload(
@@ -236,7 +232,7 @@ describe("pdf: embed + extract secure_id", () => {
   let qrPng: Buffer;
 
   before(async () => {
-    pdfBytes = loadDummyPDF("dummy-file-1.pdf");
+    pdfBytes = await createDummyPDF();
     qrPng = await generateQRBuffer("https://example.test/r/id");
   });
 
@@ -335,25 +331,6 @@ describe("security: isValidToken", () => {
     assert.equal(isValidToken("short"), false);
     assert.equal(isValidToken("a".repeat(200)), false);
     assert.equal(isValidToken("bad chars !!"), false);
-  });
-});
-
-describe("security: getSafeRedirectPath", () => {
-  it("accepts in-app relative paths", () => {
-    assert.equal(getSafeRedirectPath("/issuer/abc"), "/issuer/abc");
-  });
-  it("rejects protocol-relative and absolute URLs", () => {
-    assert.equal(getSafeRedirectPath("//evil.test"), "/issuer");
-    assert.equal(getSafeRedirectPath("https://evil.test"), "/issuer");
-    assert.equal(getSafeRedirectPath("javascript:alert(1)"), "/issuer");
-  });
-  it("falls back for non-string / non-leading-slash input", () => {
-    assert.equal(getSafeRedirectPath(undefined), "/issuer");
-    assert.equal(getSafeRedirectPath(42 as any), "/issuer");
-    assert.equal(getSafeRedirectPath("issuer"), "/issuer");
-  });
-  it("respects custom fallback", () => {
-    assert.equal(getSafeRedirectPath(null as any, "/home"), "/home");
   });
 });
 

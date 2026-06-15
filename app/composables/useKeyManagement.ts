@@ -6,7 +6,7 @@ export function useKeyManagement() {
   const isLoading = ref(false)
   const error = ref('')
 
-  /** Load current user's key list from the server. */
+  /** Load shared workspace key list from the server. */
   async function loadKeys() {
     isLoading.value = true
     try {
@@ -54,7 +54,7 @@ export function useKeyManagement() {
     }
   }
 
-  /** Download public key PEM for an owned key. */
+  /** Download public key PEM for a shared workspace key. */
   async function exportKey(id: string) {
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/public`, { responseType: 'blob' })
@@ -70,7 +70,7 @@ export function useKeyManagement() {
     }
   }
 
-  /** Download private key PEM for an owned key when available. */
+  /** Download private key PEM for a shared workspace key when available. */
   async function exportPrivate(id: string) {
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/private`, { responseType: 'blob' })

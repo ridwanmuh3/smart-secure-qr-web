@@ -20,9 +20,9 @@ Ide masuk roadmap hanya jika memenuhi semua gate berikut:
 
 Skor: code fit + measurability + feasibility + reference strength + paper potential = /50.
 
-| Rank | Idea                                 | Score | Status            | Reason                                                                                     |
-| ---: | ------------------------------------ | ----: | ----------------- | ------------------------------------------------------------------------------------------ |
-|    1 | Privacy-preserving clone detection   |    47 | Main track        | Gap langsung di `verify.post.ts`, baseline jelas, data `scan_logs` sudah ada, metrik kuat. |
+| Rank | Idea                                 | Score | Status            | Reason                                                                                              |
+| ---: | ------------------------------------ | ----: | ----------------- | --------------------------------------------------------------------------------------------------- |
+|    1 | Context-aware clone detection        |    47 | Main track        | Gap langsung di `verify.post.ts`, baseline jelas, data `scan_logs` dan agregat scan sudah ada.      |
 |    2 | Merkle transparency log              |    41 | Strong secondary  | Mudah diprototipe, audit value kuat, metrik proof jelas.                                   |
 |    3 | Post-quantum hybrid signatures       |    39 | Strong secondary  | Standar ML-DSA jelas, implementasi terukur, novelty perlu fokus migration architecture.    |
 |    4 | Deterministic metadata policy engine |    38 | Strong secondary  | Problem metadata jelas, solusi deterministik, ABAC reference kuat.                         |
@@ -33,222 +33,130 @@ Skor: code fit + measurability + feasibility + reference strength + paper potent
 |    9 | Streaming document verification      |    31 | Engineering track | Terukur dan berguna, tetapi paper potential lebih rendah.                                  |
 |   10 | LLM semantic integrity verification  |    27 | Not main track    | Ground truth eksternal tidak ada, risiko hallucination tinggi, privacy berat.              |
 
-## Main Track - Privacy-Preserving Clone Detection
+## Main Track - Context-Aware Sliding Window Clone Detection
 
-**Candidate title:** Privacy-Preserving Clone Detection for Cryptographically Signed Dynamic QR Codes Using Homomorphic Risk Scoring and Private Set Intersection.
+**Candidate title:** Context-Aware Sliding Window Clone Detection for Cryptographically Signed Dynamic QR Codes.
+
+Detail desain sistem dan implementasi: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](README_CONTEXT_AWARE_SLIDING_WINDOW.md).
 
 ### Problem State
 
-Sistem sudah kuat untuk byte integrity, replay blocking, dan time-window enforcement, tetapi clone detection masih rule sederhana.
+Sistem sudah kuat untuk byte integrity, replay blocking, dan time-window enforcement. Perubahan terbaru juga sudah menambah HMAC source fingerprint, agregat sumber scan, dan skor risiko clone. Celah riset berikutnya: membuktikan bahwa context area dan sliding window scoring menurunkan false positive/false negative dibanding rule IP sederhana.
 
-| Current state                       | Code/data                                     | Risk                                                                 | Measurement                                       |
-| ----------------------------------- | --------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
-| Clone flag = `uniqueIPCount >= 2`   | `server/api/verifier/verify.post.ts`          | False positive pada NAT, VPN, kampus, kantor, mobile carrier.        | FPR baseline pada skenario normal multi-network.  |
-| Tidak ada velocity/time-delta model | `scan_logs.scanned_at`, `scan_logs.source_ip` | False negative pada attacker dengan IP rotation atau delayed replay. | FNR baseline pada simulasi cloned QR.             |
-| `source_ip` disimpan plaintext      | `supabase/migrations/001_init.sql`            | Privacy exposure pada verifier dan scanner.                          | Jumlah atribut sensitif yang tersimpan plaintext. |
-| Output hanya boolean                | `shared/types/index.ts`                       | Threshold tidak bisa dituning dan tidak ada confidence.              | ROC/AUC, precision, recall, F1, threshold curve.  |
+| Current state                                   | Code/data                                             | Risk                                                                 | Measurement                                      |
+| ----------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
+| Rule lama bergantung pada unique IP             | `scan_logs.source_ip`                                 | False positive pada NAT, VPN, kampus, kantor, mobile carrier.        | FPR baseline pada skenario normal multi-network. |
+| Implementasi baru memakai source fingerprint    | `server/utils/security.ts`, `qr_scan_sources`         | Perlu bukti bahwa konteks jaringan kasar cukup untuk deteksi clone.  | F1, precision, recall per scenario.              |
+| Skor risiko memakai delta waktu dan decay       | `public.record_qr_scan`                               | Threshold bisa terlalu agresif atau terlalu longgar.                 | ROC/AUC, threshold curve, ablation.              |
+| Scan upload dokumen tidak dihitung sebagai scan | `verifySecureId(..., { skipScanLog: true })`          | Perlu pastikan metrik hanya merekam scan QR fisik/URL.               | Pass/fail test dan audit event count.            |
+| Output sudah punya score dan level              | `shared/types/index.ts`, `verify.post.ts`             | Perlu evaluasi confidence, bukan hanya status `cloned` final.        | Calibration, confusion matrix.                   |
 
 ### Research Questions
 
-| RQ  | Question                                                                                      | Metric                                                  |
-| --- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| RQ1 | Seberapa besar false positive dari baseline `uniqueIPCount >= 2` pada NAT/VPN/shared network? | FPR, confusion matrix.                                  |
-| RQ2 | Apakah risk score berbasis telemetry scan lebih baik dari rule baseline?                      | F1, AUC, FNR, precision, recall.                        |
-| RQ3 | Berapa overhead privacy-preserving scoring dibanding plaintext scoring?                       | p50/p95 latency, memory, ciphertext size, throughput.   |
-| RQ4 | Data sensitif apa yang bisa dihilangkan dari plaintext server state?                          | Plaintext attribute count, leakage table, threat model. |
+| RQ  | Question                                                                                                 | Metric                                                |
+| --- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| RQ1 | Seberapa besar false positive rule `uniqueIPCount >= 2` pada NAT/VPN/shared network?                     | FPR, confusion matrix.                                |
+| RQ2 | Apakah context area berbasis prefiks jaringan kasar lebih stabil daripada IP plaintext?                  | F1, FNR, precision, recall per scenario.              |
+| RQ3 | Apakah sliding window + time-decay scoring lebih baik daripada threshold scan count statis?              | AUC, F1, threshold curve, bot-burst detection rate.   |
+| RQ4 | Data sensitif apa yang berkurang setelah `source_ip` tidak disimpan plaintext untuk scan baru?           | Plaintext attribute count, leakage table.             |
+| RQ5 | Berapa overhead agregasi risiko dibanding verifikasi kriptografi murni?                                  | p50/p95 latency, write amplification, memory.         |
 
 ### Proposed Solution
 
 1. Buat dataset sintetis scan events dengan label: `normal`, `shared_network`, `vpn`, `mobile_rotation`, `clone`, `bot_burst`, `delayed_replay`.
-2. Reproduce baseline current code: `uniqueIPCount >= 2`.
-3. Tambah feature extractor dari `scan_logs`: scan count, inter-scan delta, subnet entropy, IP change rate, token replay count, scan burst score.
-4. Buat plaintext risk model sebagai pembanding awal: weighted score atau Isolation Forest.
-5. Buat privacy-preserving prototype:
-    - HE risk scoring untuk fitur numerik sederhana.
-    - PSI untuk mencocokkan verifier fingerprint terhadap histori tanpa membuka seluruh set fingerprint.
-6. Bandingkan baseline rule vs plaintext model vs HE/PSI prototype.
+2. Reproduce baseline lama: `uniqueIPCount >= 2` dan count-only threshold.
+3. Gunakan context area dari `normalizeScanSource`: IPv4 `/24`, IPv6 `/48`, fallback string lowercase.
+4. Simpan konteks sebagai `HMAC(secret, secure_id || normalized_context)` agar scan baru tidak menyimpan IP plaintext.
+5. Terapkan sliding window scoring dari `record_qr_scan`: new context, known context, inter-scan delta, burst count, dan 24-hour half-life decay.
+6. Bandingkan baseline rule vs context-only vs context + sliding window.
 
 ### System Architecture
 
-Target arsitektur: sistem verifikasi QR tetap memakai pipeline kriptografi saat ini, sedangkan clone detection dipindah ke research risk layer yang bisa berjalan dalam mode plaintext dan privacy-preserving.
+Target arsitektur: pipeline kriptografi tetap menjadi sumber keputusan autentikasi dokumen, sedangkan clone detection menjadi risk layer berbasis telemetry scan.
 
 ```mermaid
 flowchart TD
-    I[Issuer] -->|generate signed dynamic QR| QPS[QR Payload Store]
-    QPS -->|secure_id lookup| VS[Verification Server]
+    I[Issuer] -->|signed dynamic QR| QPS[QR Payload Store]
+    VC[Verifier Client] -->|scan /r/:secure_id| RR[Redirect Route]
+    RR -->|one-time token| VC
+    VC -->|secure_id + token| VS[Verification API]
 
+    QPS -->|payload lookup| VS
     VS --> CV[Crypto Verifier]
-    CV -->|authentic / tampered / expired| DC[Decision Combiner]
+    VS --> CN[Context Normalizer]
+    CN -->|HMAC source fingerprint| SW[Sliding Window Risk Scorer]
+    SW -->|scan_count + unique_source_count + risk score| DC[Decision Combiner]
+    CV -->|authentic / tampered / expired| DC
+    DC -->|verification result| VC
 
-    VS -->|scan event| TP[Telemetry Preprocessor]
-    TP -->|features / fingerprints| PPRL
-
-    subgraph PPRL[Privacy-Preserving Risk Layer]
-        PSI[PSI Fingerprint Match]
-        HE[HE Risk Scoring]
-    end
-
-    PSI --> DC
-    HE --> DC
-    TP --> DC
+    SW --> SL[(scan_logs)]
+    SW --> QS[(qr_scan_sources)]
+    SW --> QA[(qr_scan_stats)]
 ```
 
 Komponen sistem:
 
-| Component                    | Input                                                          | Output                                                  | Responsibility                                                                             |
-| ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| QR scanner / verifier client | QR URL, optional client context                                | `secure_id`, one-time token, optional local fingerprint | Mulai verifikasi dan membentuk fingerprint bila client-side privacy mode aktif.            |
-| Verification server          | `secure_id`, token, request timestamp                          | Crypto status, scan event                               | Validasi token, ambil payload, jalankan ECDSA/tlock/hash verification.                     |
-| Telemetry preprocessor       | `secure_id`, `scanned_at`, `source_ip` atau client fingerprint | Feature vector, fingerprint token                       | Normalisasi telemetry menjadi fitur deteksi clone.                                         |
-| PSI server                   | Prior fingerprint set per `secure_id`                          | Encrypted PSI response                                  | Mengecek apakah fingerprint scan sekarang sudah ada di histori tanpa membuka query client. |
-| HE risk scorer               | Encrypted feature vector                                       | Encrypted risk score                                    | Menghitung weighted risk score tanpa melihat nilai fitur plaintext.                        |
-| Decision combiner            | Crypto status, PSI result, HE/plain risk score                 | `clone_risk_score`, `clone_risk_level`, final status    | Menggabungkan hasil kriptografi dan risiko clone.                                          |
-| Research evaluator           | Labeled dataset, predictions, latency logs                     | FPR, FNR, AUC, F1, p95 latency, leakage table           | Membandingkan baseline dan metode proposed.                                                |
+| Component               | Input                                           | Output                                             | Responsibility                                                              |
+| ----------------------- | ----------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------- |
+| Redirect route          | `/r/:secure_id`, source IP                      | Raw one-time token, token hash row                 | Membuat token pendek dan fingerprint sumber scan.                           |
+| Verification API        | `secure_id`, token, request source              | Verification result                                | Konsumsi token atomik, jalankan crypto verifier, panggil risk scorer.       |
+| Crypto verifier         | Signed payload, public key snapshot, tlock data | `authentic`, `tampered`, `expired`, `not_yet_valid` | Verifikasi SHA3-256, ECDSA outer/inner signature, dan tlock validity.        |
+| Context normalizer      | `secure_id`, source IP                          | HMAC source fingerprint                            | Mengubah IP menjadi context area kasar lalu membuat fingerprint keyed.       |
+| Sliding window scorer   | `secure_id`, source fingerprint, last scan      | `clone_risk_score`, `clone_risk_level`             | Menambah event score, menerapkan decay, dan memperbarui agregat scan.       |
+| Decision combiner       | Crypto status, clone risk level                 | Final status                                       | Crypto tetap prioritas; risk `high` mengubah `authentic` menjadi `cloned`.  |
+| Research evaluator      | Dataset label, prediction, latency log          | FPR, FNR, AUC, F1, p95 latency, leakage table      | Membandingkan baseline dan metode proposed.                                 |
 
-### System Model
+### Context Area Model
 
-Entities:
-
-| Entity              | Role                                                                    | Trust assumption                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Issuer              | Membuat QR bertanda tangan dan payload terenkripsi tlock.               | Trusted untuk membuat dokumen, tetapi tidak jadi fokus clone detection.                                               |
-| Verifier client     | Memindai QR dan meminta hasil verifikasi.                               | Honest-but-curious atau potentially curious terhadap histori scan.                                                    |
-| Verification server | Menjalankan endpoint `/api/verifier/verify`.                            | Semi-honest: mengikuti protokol, tetapi tidak boleh melihat telemetry sensitif lebih dari leakage yang didefinisikan. |
-| Risk service        | Menjalankan PSI dan HE scoring.                                         | Semi-honest: memproses ciphertext/fingerprint, tidak dipercaya melihat IP/fingerprint plaintext.                      |
-| Database            | Menyimpan payload, scan metadata, fingerprint set, encrypted aggregate. | Honest-but-curious storage.                                                                                           |
-| Research evaluator  | Mengukur akurasi dan overhead.                                          | Trusted offline evaluator untuk eksperimen.                                                                           |
-
-Data model research:
-
-| Data             | Plaintext baseline | Privacy-preserving mode                                                            |
-| ---------------- | ------------------ | ---------------------------------------------------------------------------------- |
-| `secure_id`      | Plaintext          | Plaintext, diperlukan untuk lookup payload dan partisi histori.                    |
-| `scanned_at`     | Plaintext          | Plaintext atau bucket waktu kasar.                                                 |
-| `source_ip`      | Plaintext          | Tidak disimpan; dipakai transient untuk membuat fingerprint atau dibuat di client. |
-| IP prefix/subnet | Plaintext feature  | HMAC/blinded fingerprint.                                                          |
-| Scan count       | Plaintext integer  | Encrypted counter atau plaintext set size bila leakage diterima.                   |
-| Inter-scan delta | Plaintext integer  | Bucket terenkripsi untuk HE scoring.                                               |
-| Risk score       | Plaintext number   | Ciphertext sampai didekripsi oleh pihak yang diberi hak.                           |
-
-Threat model:
-
-- Server boleh tahu `secure_id`, waktu scan, ukuran set histori, dan final risk level bila aplikasi perlu menampilkan keputusan.
-- Server tidak boleh menyimpan `source_ip` plaintext pada privacy-preserving mode.
-- PSI menyembunyikan query fingerprint client dari server.
-- PSI menyembunyikan seluruh set histori server dari client, kecuali hasil match yang diminta.
-- HE menyembunyikan nilai fitur numerik dari risk service.
-- Prototype tidak mengklaim zero leakage karena metadata jaringan HTTP masih bisa terlihat oleh server tanpa proxy/anonymization layer.
-
-### Fingerprint Model
-
-Fingerprint dipakai untuk mendeteksi apakah scan berasal dari konteks yang sama atau konteks baru tanpa menyimpan IP plaintext.
+Context area adalah representasi sumber scan yang sengaja dibuat kasar. Tujuannya membedakan area jaringan tanpa menyimpan IP mentah.
 
 ```text
-normalized_context = canonicalize(ip_prefix, user_agent_family?, time_bucket?)
-fingerprint = HMAC(k_epoch, secure_id || normalized_context)
+normalized_context = normalizeScanSource(source_ip)
+fingerprint = HMAC(k, secure_id || normalized_context)
 ```
 
-Field minimum:
+Aturan normalisasi saat ini:
 
-| Field         | Purpose                                                                       |
-| ------------- | ----------------------------------------------------------------------------- |
-| `ip_prefix`   | Bedakan jaringan kasar, contoh IPv4 `/24` atau IPv6 `/48`.                    |
-| `time_bucket` | Kurangi linkability lintas waktu, contoh bucket harian atau per valid window. |
-| `secure_id`   | Cegah fingerprint sama dipakai melacak user lintas dokumen.                   |
-| `k_epoch`     | Rotasi key agar histori lama tidak mudah ditautkan selamanya.                 |
+| Source type | Context area       | Reason                                         |
+| ----------- | ------------------ | ---------------------------------------------- |
+| IPv4        | `/24` network      | Mengurangi presisi IP sekaligus menjaga sinyal jaringan. |
+| IPv6        | `/48` prefix       | Mengikuti batas prefiks umum untuk area jaringan IPv6.   |
+| Unknown     | `unknown`          | Mencegah nilai kosong merusak fungsi risk scoring.       |
+| Non-IP      | Lowercase string   | Fallback untuk proxy/header yang tidak parse sebagai IP.  |
 
 Kebijakan penyimpanan:
 
-- Simpan `fingerprint`, `scanned_at_bucket`, dan optional encrypted feature.
-- Jangan simpan `source_ip` plaintext pada privacy-preserving experiment.
-- Pisahkan mode baseline dan privacy mode agar metrik akurasi dan leakage bisa dibandingkan.
+- `verification_tokens.source_ip` diisi string kosong untuk token baru.
+- `scan_logs.source_ip` diisi string kosong untuk scan baru.
+- `source_fingerprint` disimpan di `verification_tokens`, `scan_logs`, dan `qr_scan_sources`.
+- `secure_id` masuk input HMAC agar fingerprint tidak bisa dipakai melacak sumber lintas dokumen.
 
-### PSI Workflow
+### Sliding Window Scoring
 
-PSI menjawab pertanyaan: "Apakah fingerprint scan saat ini ada dalam histori fingerprint untuk `secure_id` ini?" tanpa client membuka query plaintext ke server dan tanpa server membuka seluruh histori ke client.
-
-Model sederhana:
-
-```text
-Client query: q = fingerprint current scan
-Server set:  S = {fingerprint_1, fingerprint_2, ..., fingerprint_n}
-Output:      match = q in S
-```
-
-Alur PSI berbasis HE/BFV seperti APSI:
-
-1. Server membangun set histori `S` untuk satu `secure_id`.
-2. Server memasukkan fingerprint ke hash bins agar lookup efisien.
-3. Client menghitung fingerprint query `q`.
-4. Client mengenkripsi query/hash-bin index memakai public key PSI.
-5. Client mengirim encrypted query ke PSI server.
-6. PSI server mengevaluasi equality/membership secara homomorfik terhadap set `S`.
-7. PSI server mengembalikan encrypted response.
-8. Client mendekripsi response dan mendapat `match` atau label terbatas.
-9. Client/server menurunkan fitur:
-    - `same_context_seen = 1` bila match.
-    - `new_context_seen = 1` bila tidak match dan histori scan sudah ada.
-10. Sistem menambahkan fingerprint scan baru ke histori setelah verifikasi selesai.
-
-Interpretasi clone detection:
-
-| PSI result                   | Scan history         | Meaning                                 | Risk impact                             |
-| ---------------------------- | -------------------- | --------------------------------------- | --------------------------------------- |
-| `match = true`               | Ada histori          | Scan dari konteks yang pernah terlihat. | Risiko rendah bila delta waktu wajar.   |
-| `match = false`              | Histori kosong       | Scan pertama.                           | Risiko rendah.                          |
-| `match = false`              | Histori tidak kosong | Konteks baru untuk QR sama.             | Risiko naik, terutama bila delta kecil. |
-| Banyak `match = false` cepat | Banyak konteks baru  | Kemungkinan clone/bot burst.            | Risiko tinggi.                          |
-
-### HE Risk Scoring Workflow
-
-HE risk scoring menghitung skor linear dari fitur clone tanpa membuka nilai fitur ke risk service.
-
-Fitur awal:
-
-| Feature                           | Symbol | Example                       |
-| --------------------------------- | ------ | ----------------------------- |
-| Scan count bucket                 | `x1`   | 1, 2, 3, 4+                   |
-| Minimum inter-scan delta bucket   | `x2`   | `<10s`, `<1m`, `<10m`, normal |
-| New context flag dari PSI         | `x3`   | 0/1                           |
-| IP/fingerprint change rate bucket | `x4`   | low/medium/high               |
-| Burst count bucket                | `x5`   | scans per minute              |
-
-Weighted score:
+Sliding window memakai riwayat scan terakhir dan decay 24 jam. Skor lama memudar, sedangkan event baru menambah risiko sesuai konteks dan jarak waktu.
 
 ```text
-risk_score = b + w1*x1 + w2*x2 + w3*x3 + w4*x4 + w5*x5
+next_score = clamp((previous_score * decay_24h) + event_score, 0, 100)
 ```
 
-Alur HE:
+Event score saat ini:
 
-1. Telemetry preprocessor membuat feature vector integer `x`.
-2. Client atau trusted evaluator mengenkripsi setiap fitur: `Enc(x1)...Enc(x5)`.
-3. Risk service menghitung:
-    ```text
-    Enc(score) = Enc(b) + w1*Enc(x1) + ... + w5*Enc(x5)
-    ```
-4. Decryptor menghitung plaintext `score`.
-5. Decision combiner memetakan score ke level:
-    - `0-30`: `low`
-    - `31-70`: `medium`
-    - `71-100`: `high`
-6. Sistem mengembalikan hasil verifikasi:
-    ```json
-    {
-        "status": "authentic",
-        "clone_risk_score": 78,
-        "clone_risk_level": "high",
-        "privacy_mode": "he_psi"
-    }
-    ```
+| Signal                    | Score impact | Meaning                                      |
+| ------------------------- | -----------: | -------------------------------------------- |
+| New context after history | `+45`        | QR yang sama muncul dari area baru.          |
+| Known context after history | `+5`       | Scan ulang dari area sama.                   |
+| Delta `<30s`              | `+25`        | Scan terlalu cepat dari event sebelumnya.    |
+| Delta `<5m`               | `+15`        | Scan masih dekat dalam rolling time window.  |
+| Delta `<1h`               | `+5`         | Scan masih relevan secara temporal.          |
+| `scan_count >= 5` dan delta `<5m` | `+10` | Burst traffic pada QR yang sama.             |
 
-Scheme recommendation:
+Risk level:
 
-| Scheme   | Use                          | Reason                                                       |
-| -------- | ---------------------------- | ------------------------------------------------------------ |
-| Paillier | Prototype weighted sum       | Additive HE cukup untuk skor linear dan mudah dijelaskan.    |
-| BFV      | FHE integer comparator       | Cocok untuk fitur bucket integer exact dan PSI berbasis BFV. |
-| CKKS     | Optional real-valued scoring | Cocok bila fitur/model float, tetapi hasil approximate.      |
+| Score   | Level    | Decision impact                                      |
+| ------- | -------- | ---------------------------------------------------- |
+| `0-34`  | `low`    | Crypto result dipakai langsung.                      |
+| `35-69` | `medium` | Crypto result tetap dipakai, warning tersedia.       |
+| `70-100` | `high` | Jika crypto `authentic`, final status menjadi `cloned`. |
 
 ### End-to-End Flow
 
@@ -259,48 +167,36 @@ QR scan event = {
   secure_id,
   token,
   scanned_at,
-  source_ip or client_context,
-  user_agent optional
+  source_ip
 }
 ```
 
 Pipeline:
 
 1. Scanner membuka `/r/:secure_id`.
-2. Server membuat one-time verification token.
-3. Verifier client memanggil `/api/verifier/verify`.
-4. Server memvalidasi token dan menjalankan crypto verification.
-5. Telemetry preprocessor membuat fingerprint dan feature vector.
-6. PSI mengecek fingerprint scan sekarang terhadap histori fingerprint QR yang sama.
-7. Feature extractor membuat `same_context_seen`, `new_context_seen`, `scan_count_bucket`, `delta_bucket`, dan `burst_bucket`.
-8. HE scorer menghitung encrypted weighted risk score.
-9. Decryptor membuka skor hanya untuk decision path yang diizinkan.
-10. Decision combiner menggabungkan:
-    - crypto status: `authentic`, `tampered`, `expired`, `not_yet_valid`, `replay_blocked`
-    - clone risk score
-    - PSI context result
-11. Sistem menyimpan scan record privacy-preserving:
-    - `secure_id`
-    - `scanned_at_bucket`
-    - `fingerprint`
-    - encrypted features atau aggregate
+2. Server validasi user dan payload, lalu membuat one-time verification token.
+3. Server membuat fingerprint sumber redirect dan menyimpan token hash.
+4. Verifier client memanggil `/api/verifier/verify`.
+5. Server mengonsumsi token secara atomik.
+6. Server membuat `source_fingerprint` dari context area request verify.
+7. Server memanggil `record_qr_scan(secure_id, source_fingerprint)`.
+8. SQL function mengunci agregat per QR dengan advisory transaction lock.
+9. Sistem menulis `scan_logs`, memperbarui `qr_scan_sources`, lalu memperbarui `qr_scan_stats`.
+10. Crypto verifier menjalankan time-window check, outer signature, tlock decrypt, inner signature, dan hash comparison.
+11. Decision combiner menggabungkan crypto status dan clone risk level.
 12. Sistem mengembalikan output.
 
 Output:
 
 ```json
 {
-    "status": "authentic",
-    "message": "Document cryptographically authentic; clone risk high.",
-    "scan_count": 5,
-    "clone_risk_score": 82,
-    "clone_risk_level": "high",
-    "privacy_mode": "he_psi",
-    "risk_evidence": {
-        "new_context_seen": true,
-        "short_delta": true,
-        "burst_detected": false
-    }
+  "status": "cloned",
+  "message": "QR code accepted but clone risk is high - score 82/100 from 4 unique sources.",
+  "scan_count": 7,
+  "unique_source_count": 4,
+  "clone_risk_score": 82,
+  "clone_risk_level": "high",
+  "privacy_mode": "source_fingerprint"
 }
 ```
 
@@ -320,103 +216,87 @@ Decision policy:
 ```mermaid
 sequenceDiagram
     participant VC as Verifier Client
-    participant VS as Verification Server
-    participant PSI as PSI Server
-    participant HE as HE Risk Service
+    participant RR as Redirect Route
+    participant VS as Verification API
     participant DB as DB
 
-    VC->>VS: scan QR /r/:id
-    VS-->>VC: receive token
+    VC->>RR: scan QR /r/:id
+    RR->>DB: insert token hash + source fingerprint
+    RR-->>VC: redirect /verify/:id?token=raw
     VC->>VS: POST verify(id, token)
-
-    VS->>VS: validate token
+    VS->>DB: atomically consume token
+    VS->>VS: normalize context area
+    VS->>DB: record_qr_scan(id, source_fingerprint)
+    DB-->>VS: scan_count + risk score
     VS->>VS: crypto verify
-    VS->>DB: load scan history
-    DB-->>VS: scan history
-
-    VC->>PSI: encrypted PSI query
-    PSI->>PSI: membership eval
-    PSI-->>VC: encrypted PSI response
-    VC->>VS: PSI match result
-
-    VS->>HE: encrypted features
-    HE-->>VS: Enc(score)
-
-    VS->>VS: combine decision
-    VS->>DB: store fingerprint
-    DB-->>VS: write accepted
+    VS->>VS: combine crypto status + risk
     VS-->>VC: verification result
 ```
 
 ### Research Prototype Modes
 
-| Mode                 | Storage                              | Scoring                             | Purpose                                                 |
-| -------------------- | ------------------------------------ | ----------------------------------- | ------------------------------------------------------- |
-| `plain_baseline`     | `source_ip` plaintext                | Current rule                        | Reproduce existing clone detection.                     |
-| `plain_risk`         | `source_ip` plaintext                | Weighted/logistic/Isolation Forest  | Measure detection improvement without privacy overhead. |
-| `hashed_fingerprint` | HMAC fingerprint                     | Plain risk over derived features    | Measure privacy gain before HE/PSI complexity.          |
-| `psi_only`           | Fingerprint set                      | PSI context match + plaintext score | Isolate PSI overhead and utility.                       |
-| `he_psi`             | Fingerprint set + encrypted features | PSI + HE weighted score             | Full privacy-preserving prototype.                      |
+| Mode                 | Storage                 | Scoring                                      | Purpose                                         |
+| -------------------- | ----------------------- | -------------------------------------------- | ----------------------------------------------- |
+| `legacy_ip_rule`     | `source_ip` plaintext   | `uniqueIPCount >= 2`                         | Reproduce baseline lama.                        |
+| `context_only`       | HMAC source fingerprint | New context count                            | Isolate utility context area.                   |
+| `sliding_window`     | HMAC source fingerprint | Context + delta + burst + 24h decay          | Measure current production scoring model.       |
+| `offline_anomaly`    | Synthetic features      | Isolation Forest atau logistic baseline      | Compare learned model without changing product. |
 
 ### Dataset Plan
 
 | Scenario           | Label                     | Pattern                                                     | Purpose                       |
 | ------------------ | ------------------------- | ----------------------------------------------------------- | ----------------------------- |
-| Single owner scan  | `normal`                  | 1-3 scan, IP stabil, delta wajar.                           | Baseline legitimate traffic.  |
-| Office/campus NAT  | `shared_network`          | Banyak scan dari subnet/IP gateway yang sama.               | Test false positive baseline. |
-| VPN/mobile carrier | `vpn` / `mobile_rotation` | IP berubah tetapi temporal pattern wajar.                   | Test robustness.              |
-| Copied QR          | `clone`                   | Scan dari lokasi/subnet berbeda dalam interval tidak wajar. | Test clone detection.         |
-| Bot burst          | `bot_burst`               | Banyak scan cepat, entropy tinggi.                          | Test abuse detection.         |
+| Single owner scan  | `normal`                  | 1-3 scan, context stabil, delta wajar.                      | Baseline legitimate traffic.  |
+| Office/campus NAT  | `shared_network`          | Banyak scan dari context area sama.                         | Test false positive baseline. |
+| VPN/mobile carrier | `vpn` / `mobile_rotation` | Context berubah tetapi temporal pattern wajar.              | Test robustness.              |
+| Copied QR          | `clone`                   | Scan dari context area berbeda dalam interval tidak wajar.  | Test clone detection.         |
+| Bot burst          | `bot_burst`               | Banyak scan cepat, context entropy tinggi.                  | Test abuse detection.         |
 | Delayed replay     | `delayed_replay`          | Scan valid berulang mendekati expiry.                       | Test temporal behavior.       |
 
 Minimum dataset: 10k events. Target paper dataset: 100k events dengan seed tetap agar eksperimen reproducible.
 
 ### Baselines
 
-| Baseline                 | Description                                                |
-| ------------------------ | ---------------------------------------------------------- |
-| B0 current rule          | `uniqueIPCount >= 2`.                                      |
-| B1 time-window heuristic | Count + inter-scan delta threshold.                        |
-| B2 plaintext risk score  | Weighted score dari fitur scan telemetry.                  |
-| B3 anomaly model         | Isolation Forest untuk fitur numerik scan.                 |
-| B4 HE risk score         | Weighted score di ciphertext untuk fitur numerik terbatas. |
-| B5 PSI fingerprint match | Query private fingerprint terhadap histori scan.           |
+| Baseline                    | Description                                           |
+| --------------------------- | ----------------------------------------------------- |
+| B0 legacy IP rule           | `uniqueIPCount >= 2`.                                 |
+| B1 count-only threshold     | Scan count melewati threshold tertentu.               |
+| B2 context-only heuristic   | Unique context count dari HMAC source fingerprint.    |
+| B3 sliding window heuristic | Context + inter-scan delta + burst + 24-hour decay.   |
+| B4 offline anomaly model    | Isolation Forest/logistic model untuk fitur numerik.  |
 
 ### Metrics
 
-| Category    | Metrics                                                                             |
-| ----------- | ----------------------------------------------------------------------------------- |
-| Detection   | FPR, FNR, precision, recall, F1, ROC/AUC, threshold curve.                          |
-| Privacy     | Plaintext fields removed, encrypted fields added, semi-honest leakage table.        |
-| Performance | p50/p95 verification latency, ciphertext size, memory, throughput scan/second.      |
-| Robustness  | NAT/VPN false positives, IP-rotation false negatives, bot-burst detection rate.     |
-| Integration | DB migration count, endpoint changes, unit/integration test count, benchmark delta. |
+| Category    | Metrics                                                                        |
+| ----------- | ------------------------------------------------------------------------------ |
+| Detection   | FPR, FNR, precision, recall, F1, ROC/AUC, threshold curve.                     |
+| Privacy     | Plaintext fields removed, HMAC fields added, leakage table.                   |
+| Performance | p50/p95 verification latency, DB write count, memory, throughput scan/second. |
+| Robustness  | NAT/VPN false positives, context-rotation false negatives, bot-burst rate.    |
+| Integration | DB migration count, endpoint changes, unit/integration test count.            |
 
 ### Implementation Scope
 
 | Phase   | Output                                              | Done criteria                                                                    |
 | ------- | --------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Phase 1 | `research/generate-scan-dataset.*`                  | Generates labeled deterministic JSON/CSV events.                                 |
-| Phase 2 | `research/clone-risk-baseline.*`                    | Produces baseline confusion matrix from current rule.                            |
-| Phase 3 | Plaintext risk scoring in research module           | Improves F1 over baseline on synthetic dataset.                                  |
-| Phase 4 | HE/PSI prototype in `research/` or isolated service | Reports latency, ciphertext size, leakage table.                                 |
-| Phase 5 | Optional API integration                            | `verifySecureId` returns `clone_risk_score`, `clone_risk_level`, `privacy_mode`. |
+| Phase 2 | `research/clone-risk-baseline.*`                    | Produces baseline confusion matrix from legacy IP rule.                          |
+| Phase 3 | Context-only evaluator                              | Measures utility of HMAC source fingerprint and context area.                    |
+| Phase 4 | Sliding window evaluator                            | Reports F1/AUC and threshold sensitivity for current scoring model.              |
+| Phase 5 | Optional threshold tuning                           | Updates `record_qr_scan` constants only after evaluator proves improvement.      |
 
 ### Scope Guard
 
-- Jangan mulai dari deep learning. Gunakan weighted score dan Isolation Forest dulu.
-- Jangan klaim privacy full-zero leakage. Tuliskan threat model semi-honest dan leakage tersisa.
-- Jangan simpan geolocation detail pada prototype awal. IP/subnet features cukup untuk baseline.
-- Jangan ubah production verification flow sebelum benchmark research path stabil.
+- Jangan mulai dari deep learning. Gunakan weighted score dan Isolation Forest sebagai pembanding offline.
+- Jangan klaim privacy full-zero leakage. Server masih melihat metadata jaringan HTTP sebelum normalisasi.
+- Jangan simpan geolocation detail pada prototype awal. Context area jaringan kasar cukup untuk baseline.
+- Jangan ubah production threshold sebelum dataset dan benchmark stabil.
 
 ### References
 
 - ISO/IEC 18004:2024, QR Code symbology specification: https://www.iso.org/standard/83389.html
 - QR Code Security, Kieseberg et al.: https://publications.sba-research.org/publications/llncs.pdf
 - Isolation-Based Anomaly Detection, Liu/Ting/Zhou, ACM TKDD 2012: https://doi.org/10.1145/2133360.2133363
-- OpenFHE project and supported FHE schemes: https://openfhe.org/
-- Microsoft APSI, asymmetric PSI library using BFV/SEAL: https://github.com/microsoft/APSI
-- Fast Private Set Intersection from Homomorphic Encryption, Chen/Laine/Rindal: https://doi.org/10.1145/3133956.3134061
 
 ## Secondary Track Specs
 
@@ -556,10 +436,10 @@ LLM can help users write policy, but final decision must be deterministic.
 
 ## Recommended Execution Plan
 
-1. Start with **Privacy-Preserving Clone Detection**.
+1. Start with **Context-Aware Sliding Window Clone Detection**.
 2. Build dataset generator and baseline evaluator first.
-3. Publish initial result: current rule vs plaintext risk model.
-4. Add HE/PSI only after plaintext model improves detection quality.
+3. Publish initial result: legacy IP rule vs context-only vs sliding window scoring.
+4. Tune context area and time-window threshold only after dataset metrics improve.
 5. Keep Merkle Transparency Log as second paper or chapter because implementation is clean and measurable.
 
 ## Minimum Paper Evidence Checklist

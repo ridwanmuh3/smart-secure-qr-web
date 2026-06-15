@@ -3,8 +3,8 @@ import { hashSHA3, sign } from "~~/server/utils/crypto";
 import { tlockEncrypt } from "~~/server/utils/tlock";
 import { generateQRBase64, generateQRBuffer } from "~~/server/utils/qr";
 import { embedQRInPDF } from "~~/server/utils/pdf";
-import { requireUserId } from "~~/server/utils/auth";
 import { getSupabaseClient } from "~~/server/utils/supabase";
+import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
 
 /** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
@@ -35,7 +35,6 @@ export default defineEventHandler(async (event) => {
   const fileData = Buffer.from(fileField.data);
   const fileName = fileField.filename || "unknown";
   const isPdf = fileName.toLowerCase().endsWith(".pdf");
-  const userId = await requireUserId(event);
   const validFromDate = new Date(validFrom);
   const validUntilDate = new Date(validUntil);
   if (
@@ -57,7 +56,7 @@ export default defineEventHandler(async (event) => {
     .from("key_pairs")
     .select("public_key, private_key, fingerprint")
     .eq("id", keyPairId)
-    .eq("owner_id", userId)
+    .eq("owner_id", SHARED_WORKSPACE_ID)
     .is("revoked_at", null)
     .single();
 
@@ -136,7 +135,7 @@ export default defineEventHandler(async (event) => {
     key_pair_id: keyPairId,
     public_key: keyRow.public_key,
     public_key_fingerprint: keyRow.fingerprint,
-    owner_id: userId,
+    owner_id: SHARED_WORKSPACE_ID,
     issuer_id: issuerId,
     metadata,
     valid_from: validFromDate.toISOString(),

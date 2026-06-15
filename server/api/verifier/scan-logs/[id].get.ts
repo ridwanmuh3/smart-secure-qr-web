@@ -1,18 +1,17 @@
-import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
+import { SHARED_WORKSPACE_ID } from '~~/server/utils/workspace'
 
-/** Return scan log rows for a document owned by the authenticated user. */
+/** Return scan log rows for a shared workspace document. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Secure ID required')
-  const userId = await requireUserId(event)
 
   const client = await getSupabaseClient(event)
   const { data: payload } = await client
     .from('qr_payloads')
     .select('secure_id')
     .eq('secure_id', id)
-    .eq('owner_id', userId)
+    .eq('owner_id', SHARED_WORKSPACE_ID)
     .maybeSingle()
 
   if (!payload) return fail('Document not found', 404)

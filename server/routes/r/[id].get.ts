@@ -1,18 +1,12 @@
 import crypto from 'node:crypto'
 import { fingerprintScanSource, isValidUuid } from '~~/server/utils/security'
-import { getSupabaseClient, getSupabaseUser } from '~~/server/utils/supabase'
+import { getSupabaseClient } from '~~/server/utils/supabase'
 
 /** Handle scanned QR redirect and issue a one-time verification token. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id || !isValidUuid(id)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid ID' })
-  }
-
-  const user = await getSupabaseUser(event)
-  if (!user?.id) {
-    const redirect = encodeURIComponent(`/r/${id}`)
-    return sendRedirect(event, `/login?redirect=${redirect}`, 302)
   }
 
   const client = await getSupabaseClient(event)
@@ -34,13 +28,19 @@ export default defineEventHandler(async (event) => {
   const sourceIP = getClientIP(event)
   const sourceFingerprint = fingerprintScanSource(id, sourceIP)
 
-  await client.from('verification_tokens').insert({
+  const { error: tokenError } = await client.from('verification_tokens').insert({
     secure_id: id,
     token_hash: tokenHash,
     expires_at: expiresAt,
     source_ip: '',
     source_fingerprint: sourceFingerprint,
   })
+  if (tokenError) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Failed to create verification token',
+    })
+  }
 
   return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(rawToken)}`, 302)
 })

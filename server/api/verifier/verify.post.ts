@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
 import { verify as ecdsaVerify } from "~~/server/utils/crypto";
 import { tlockDecrypt } from "~~/server/utils/tlock";
-import { requireUserId } from "~~/server/utils/auth";
 import {
   fingerprintScanSource,
   isValidToken,
   isValidUuid,
 } from "~~/server/utils/security";
 import { getSupabaseClient } from "~~/server/utils/supabase";
-import type { CloneRiskLevel, VerificationResult } from "#shared/types";
+import type {
+  CloneRiskLevel,
+  QRPayloadRow,
+  VerificationResult,
+} from "#shared/types";
 
 /** Handle direct verification requests that submit secure_id and one-time token. */
 export default defineEventHandler(async (event) => {
@@ -63,12 +66,11 @@ export async function verifySecureId(
   sourceIP: string,
   options: VerifySecureIdOptions = {},
 ) {
-  await requireUserId(event);
   const client = await getSupabaseClient(event);
   const requireToken = options.requireToken ?? true;
 
   // Get payload fields used by verification without loading unused columns.
-  const { data: payload, error } = await client
+  const { data: payloadData, error } = await client
     .from("qr_payloads")
     .select(
       [
@@ -90,6 +92,7 @@ export async function verifySecureId(
     )
     .eq("secure_id", secureId)
     .single();
+  const payload = payloadData as QRPayloadRow | null;
 
   if (error || !payload) {
     return ok<VerificationResult>({

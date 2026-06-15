@@ -132,7 +132,7 @@ tasks:
     desc: Verify required env vars are set
     cmd: |
       MISSING=0
-      for VAR in DOMAIN SUPABASE_URL SUPABASE_KEY SUPABASE_SERVICE_KEY; do
+      for VAR in DOMAIN SUPABASE_URL SUPABASE_SERVICE_KEY; do
         if [ -z "$(eval echo \$$VAR)" ]; then
           echo "MISSING: $VAR"
           MISSING=1

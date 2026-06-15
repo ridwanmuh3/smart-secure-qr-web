@@ -1,19 +1,18 @@
 import { privateKeyToPEM } from '~~/server/utils/crypto'
-import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
+import { SHARED_WORKSPACE_ID } from '~~/server/utils/workspace'
 
-/** Export an owned private key as PEM when server-side secret material exists. */
+/** Export a shared workspace private key when secret material exists. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Key ID required')
-  const userId = await requireUserId(event)
 
   const client = await getSupabaseClient(event)
   const { data, error } = await client
     .from('key_pairs')
     .select('private_key, name')
     .eq('id', id)
-    .eq('owner_id', userId)
+    .eq('owner_id', SHARED_WORKSPACE_ID)
     .single()
 
   if (error || !data) return fail('Key not found', 404)

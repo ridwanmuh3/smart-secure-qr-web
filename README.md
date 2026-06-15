@@ -44,7 +44,6 @@ Create a `.env` file in the project root (see `.env.example`):
 
 ```env
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your-anon-key
 SUPABASE_SERVICE_KEY=your-service-role-key
 NUXT_PUBLIC_BASE_URL=http://localhost:3000
 
@@ -66,6 +65,7 @@ Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor
    - [`supabase/migrations/003_user_owned_keys.sql`](supabase/migrations/003_user_owned_keys.sql) — adds `owner_id` and `revoked_at` to keys and payloads; enforces per-user ownership RLS
    - [`supabase/migrations/004_harden_verification_rls.sql`](supabase/migrations/004_harden_verification_rls.sql) — tightens RLS on `scan_logs` and `verification_tokens` to owner-only access
    - [`supabase/migrations/005_scan_risk_optimization.sql`](supabase/migrations/005_scan_risk_optimization.sql) — adds public key snapshots, source fingerprints, aggregate scan stats, and time-decay clone risk scoring
+   - [`supabase/migrations/006_remove_login_shared_workspace.sql`](supabase/migrations/006_remove_login_shared_workspace.sql) — consolidates records into shared workspace and enables service-role scan scoring without login
 
 ## Development
 
@@ -89,6 +89,48 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 
 ## Architecture
 
+### Implementation Changes
+
+Recent implementation scope is focused on practical clone-risk detection built into the existing verifier path.
+
+Detailed feature documentation: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](README_CONTEXT_AWARE_SLIDING_WINDOW.md).
+
+| Area | Change | System impact |
+| ---- | ------ | ------------- |
+| Replay protection | `/r/:id` now issues a short-lived one-time token and `/api/verifier/verify` atomically consumes it. | Reused QR verification links return `replay_blocked`. |
+| Context area | Scan source IP is reduced to a coarse network context before fingerprinting: IPv4 `/24`, IPv6 `/48`, or fallback normalized string. | New scans avoid storing raw IP while preserving clone-detection signal. |
+| Sliding window risk | `record_qr_scan` uses new/known context, inter-scan delta, burst count, and 24-hour time decay. | Clone detection becomes a tunable score (`0..100`) instead of a binary IP-count rule. |
+| Aggregate scan state | `qr_scan_sources` and `qr_scan_stats` store per-QR source context and rolling risk state. | Verification avoids reading all historical scan rows on each scan. |
+| Key snapshot | Issued payloads store public key snapshots and fingerprints. | Existing documents remain verifiable after key rotation or revocation. |
+| Upload isolation | PDF/image upload verification can skip scan logging. | Document re-verification does not inflate physical QR scan metrics. |
+
+### System Overview
+
+```mermaid
+flowchart TD
+    I[Issuer UI] -->|upload + validity window| IG[Issuer API]
+    IG -->|hash + sign + tlock + QR| QP[(qr_payloads)]
+    IG -->|QR / signed PDF| I
+
+    VC[Verifier Client] -->|scan /r/:secure_id| RR[Redirect Route]
+    RR -->|token hash + source fingerprint| VT[(verification_tokens)]
+    RR -->|redirect with raw token| VP[Verify Page]
+    VP -->|secure_id + token| VA[Verifier API]
+
+    VA -->|atomic consume| VT
+    VA -->|payload lookup| QP
+    VA --> CV[Crypto Verifier]
+    VA --> CN[Context Area Normalizer]
+    CN -->|HMAC source fingerprint| SW[Sliding Window Risk Scorer]
+    SW --> SL[(scan_logs)]
+    SW --> QS[(qr_scan_sources)]
+    SW --> QA[(qr_scan_stats)]
+
+    CV --> DC[Decision Combiner]
+    SW --> DC
+    DC -->|authentic / tampered / expired / replay_blocked / cloned| VP
+```
+
 ### Cryptographic Pipeline
 
 1. **Document Hashing** — SHA3-256 hash of the uploaded document (after QR embedding for PDFs, so the hash covers the final deliverable bytes)
@@ -102,27 +144,36 @@ For deployment options, refer to the [Nuxt deployment documentation](https://nux
 #### URL / Camera Scan
 
 1. QR code scanned → hits `/r/:id`
-2. Unauthenticated users are redirected to `/login?redirect=/r/:id` first
-3. Server generates a **short-lived one-time token** (default 90 s TTL), stores its SHA-256 hash in the `verification_tokens` table, then redirects to `/verify/:id?token=<raw_token>`
-4. `/verify/:id` page POSTs `{ secure_id, token }` to `/api/verifier/verify`
-5. Server atomically consumes the token with expiry and unused-token checks — only the first request claiming the token proceeds
-6. Scan is logged with timestamp and HMAC source fingerprint in `scan_logs`
-7. Server retrieves the cryptographic payload from Supabase
-8. **QR cloning detection** — `record_qr_scan` updates `qr_scan_sources` + `qr_scan_stats` and returns a time-decayed clone risk score
-9. Checks temporal validity (not-yet-valid / expired)
-10. Verifies outer ECDSA P-256 signature
-11. Decrypts time-locked inner payload via Drand
-12. Verifies inner ECDSA P-256 signature
-13. Compares document hash — returns `authentic` / `tampered` / `expired` / `cloned` status
+2. Server generates a **short-lived one-time token** (default 90 s TTL), stores its SHA-256 hash in the `verification_tokens` table, then redirects to `/verify/:id?token=<raw_token>`
+3. `/verify/:id` page POSTs `{ secure_id, token }` to `/api/verifier/verify`
+4. Server atomically consumes the token with expiry and unused-token checks — only the first request claiming the token proceeds
+5. Scan is logged with timestamp and HMAC source fingerprint in `scan_logs`
+6. Server retrieves the cryptographic payload from Supabase through service-role access
+7. **QR cloning detection** — `record_qr_scan` updates `qr_scan_sources` + `qr_scan_stats` and returns a time-decayed clone risk score
+8. Checks temporal validity (not-yet-valid / expired)
+9. Verifies outer ECDSA P-256 signature
+10. Decrypts time-locked inner payload via Drand
+11. Verifies inner ECDSA P-256 signature
+12. Compares document hash — returns `authentic` / `tampered` / `expired` / `cloned` status
 
 #### Clone Risk Scoring Flow
 
 Clone scoring is a behavioral signal. It does not replace cryptographic verification.
 
+**Context area.** The verifier does not persist the raw source IP for new scans. It maps the source into a coarse context first, then stores a keyed fingerprint:
+
+| Source type | Context area | Stored value |
+| ----------- | ------------ | ------------ |
+| IPv4 | `/24` network, for example `192.168.10.0/24` | `HMAC(secret, secure_id + context)` |
+| IPv6 | `/48` prefix | `HMAC(secret, secure_id + context)` |
+| Unknown/non-IP | `unknown` or lowercase fallback | `HMAC(secret, secure_id + context)` |
+
+**Sliding window.** The scorer keeps rolling state per QR. Old risk fades with a 24-hour half-life, while each new scan adds risk from context changes, short inter-scan deltas, and burst behavior.
+
 1. Client scans QR and reaches `/r/:secure_id`.
 2. Server issues one-time token, then client posts `{ secure_id, token }` to `/api/verifier/verify`.
 3. Server atomically consumes token; invalid, expired, or reused tokens return `replay_blocked`.
-4. Server normalizes source IP into coarse network context:
+4. Server normalizes source IP into context area:
    - IPv4 → `/24`
    - IPv6 → `/48`
 5. Server creates HMAC source fingerprint: `HMAC(secret, secure_id + normalized_source)`.
@@ -134,7 +185,7 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
    - new source → insert source row
 10. Previous aggregate is loaded from `qr_scan_stats`: scan count, unique source count, previous risk score, and last scan time.
 11. Time delta is computed from `now - last_scanned_at`.
-12. Time decay is applied with 24-hour half-life, so old suspicious scans lose weight.
+12. Sliding window decay is applied with 24-hour half-life, so old suspicious scans lose weight.
 13. Event score is added:
    - new source: `+45`
    - known source: `+5`
@@ -169,7 +220,7 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
 
 ### Key Management
 
-- Each user owns one active (non-revoked) ECDSA P-256 key pair, enforced via a unique partial index on `(owner_id) WHERE revoked_at IS NULL`
+- App uses one shared workspace with one active (non-revoked) ECDSA P-256 key pair
 - Keys can be generated in-browser or imported; private keys are stored encrypted server-side
 - A key can be revoked (soft-delete via `revoked_at`), after which it can no longer be used to issue new QR codes but existing verifications continue to reference the stored public key in `qr_payloads`
 
@@ -182,14 +233,13 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
 | **Tampering**      | Invalid Signature | Dual ECDSA P-256 signature verification (outer + inner) + SHA3-256 hash comparison                                                                       |
 | **Early Access**   | Denied            | Temporal check (`now < valid_from`) + Drand time-lock encryption prevents decryption before `valid_from`                                                 |
 | **Expired Access** | Rejected          | Temporal check (`now > valid_until`) → `expired` status returned                                                                                         |
-| **Open Redirect**  | Blocked           | `getSafeRedirectPath` only permits relative in-app paths (`/...`); absolute URLs and protocol-relative paths are rejected                                |
 
 ### Database Schema
 
 | Table                 | Purpose                                                              |
 | --------------------- | -------------------------------------------------------------------- |
-| `key_pairs`           | ECDSA P-256 key pairs, user-owned, supports revocation               |
-| `qr_payloads`         | Signed + encrypted document payloads, user-owned, includes public key snapshot |
+| `key_pairs`           | Shared-workspace ECDSA P-256 key pairs with revocation               |
+| `qr_payloads`         | Shared-workspace signed payloads with public key snapshot             |
 | `scan_logs`           | Physical QR scan audit events using source fingerprints for new scans |
 | `qr_scan_sources`     | One row per QR/source fingerprint for scalable unique-source counting |
 | `qr_scan_stats`       | Aggregate scan count, unique source count, and time-decayed clone risk |

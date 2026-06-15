@@ -1,6 +1,6 @@
 import { importPublicKeyPEM, importPrivateKeyPEM, computeFingerprint } from '~~/server/utils/crypto'
-import { requireUserId } from '~~/server/utils/auth'
 import { getSupabaseClient } from '~~/server/utils/supabase'
+import { SHARED_WORKSPACE_ID } from '~~/server/utils/workspace'
 
 /** Handle PEM key imports and normalize them into database storage format. */
 export default defineEventHandler(async (event) => {
@@ -14,8 +14,6 @@ export default defineEventHandler(async (event) => {
   const name = nameField?.data?.toString().trim()
   const keyType = typeField?.data?.toString() || 'public'
   const pem = fileField?.data?.toString()
-  const userId = await requireUserId(event)
-
   if (!name) return fail('Key name is required')
   if (name.length > 80) return fail('Key name too long (max 80 chars)', 422)
   if (!pem) return fail('PEM file is required')
@@ -38,11 +36,11 @@ export default defineEventHandler(async (event) => {
 
   const client = await getSupabaseClient(event)
 
-  // Allow one active key per user by revoking existing active key.
+  // Allow one active key in the shared workspace.
   await client
     .from('key_pairs')
     .update({ revoked_at: new Date().toISOString(), is_default: false, revoked_reason: 'rotated' })
-    .eq('owner_id', userId)
+    .eq('owner_id', SHARED_WORKSPACE_ID)
     .is('revoked_at', null)
 
   const { data, error } = await client
@@ -52,7 +50,7 @@ export default defineEventHandler(async (event) => {
       public_key: publicKeyB64,
       private_key: privateKeyB64,
       fingerprint,
-      owner_id: userId,
+      owner_id: SHARED_WORKSPACE_ID,
       is_default: true,
     })
     .select('id, name, fingerprint, is_default, created_at')

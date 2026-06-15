@@ -2,31 +2,12 @@
   import { Icon } from '@iconify/vue'
 
   const route = useRoute()
-  const supabase = useSupabaseClient()
-  const user = useSupabaseUser()
-  const isLoggingOut = ref(false)
 
   const navItems = [
     { path: '/issuer', label: 'Create Document QR', icon: 'lucide:file-signature' },
     { path: '/verifier', label: 'Verify Document QR', icon: 'lucide:shield-check' },
     { path: '/keys', label: 'Manage Keys', icon: 'lucide:key-round' },
   ]
-
-  // Prefer full name, then email, for the authenticated user label.
-  const userLabel = computed(() => {
-    const meta = user.value?.user_metadata
-    const displayName = typeof meta?.full_name === 'string' ? meta.full_name : ''
-    const email = user.value?.email || ''
-    return displayName || email || 'Authenticated User'
-  })
-
-  /** Sign out current user and return to login page. */
-  async function logout() {
-    isLoggingOut.value = true
-    await supabase.auth.signOut()
-    isLoggingOut.value = false
-    await navigateTo('/login', { replace: true })
-  }
 </script>
 
 <template>
@@ -54,20 +35,7 @@
       </NuxtLink>
     </nav>
 
-    <div class="px-5 py-4 border-t border-emerald-700/50 text-xs text-emerald-300 space-y-3">
-      <div class="rounded-lg bg-white/10 px-3 py-2 border border-white/10">
-        <p class="text-[11px] text-emerald-200/90">Logged in as</p>
-        <p class="text-xs text-white font-medium truncate" :title="userLabel">{{ userLabel }}</p>
-      </div>
-      <button
-        class="w-full flex items-center justify-center gap-2 rounded-lg border border-emerald-600/60 bg-emerald-800/70 px-3 py-2 text-xs text-emerald-100 hover:bg-emerald-700/70 transition cursor-pointer disabled:opacity-60"
-        :disabled="isLoggingOut"
-        @click="logout"
-      >
-        <Icon v-if="isLoggingOut" icon="lucide:loader-2" class="w-3.5 h-3.5 animate-spin" />
-        <Icon v-else icon="lucide:log-out" class="w-3.5 h-3.5" />
-        {{ isLoggingOut ? 'Signing out...' : 'Logout' }}
-      </button>
+    <div class="px-5 py-4 border-t border-emerald-700/50 text-xs text-emerald-300">
       <p>&copy; 2026 FAST RG. All Rights Reserved</p>
     </div>
   </section>
@@ -83,15 +51,6 @@
         <Icon :icon="item.icon" class="w-5 h-5 shrink-0" />
         <span class="text-xs text-center">{{ item.label }}</span>
       </NuxtLink>
-      <button
-        class="flex-1 flex items-center flex-col justify-center gap-1.5 px-2.5 py-2.5 text-emerald-200 hover:bg-white/8 hover:text-white transition-all duration-200 cursor-pointer"
-        :disabled="isLoggingOut"
-        @click="logout"
-      >
-        <Icon v-if="isLoggingOut" icon="lucide:loader-2" class="w-5 h-5 animate-spin shrink-0" />
-        <Icon v-else icon="lucide:log-out" class="w-5 h-5 shrink-0" />
-        <span class="text-xs text-center">{{ isLoggingOut ? 'Wait' : 'Logout' }}</span>
-      </button>
     </nav>
   </section>
 </template>

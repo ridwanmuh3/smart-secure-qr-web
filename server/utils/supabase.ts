@@ -1,24 +1,26 @@
-import { serverSupabaseClient, serverSupabaseUser } from '#supabase/server'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const clientCache = new WeakMap<any, Promise<any>>()
-const userCache = new WeakMap<any, Promise<any>>()
+let serviceClient: SupabaseClient | null = null
 
-/** Return per-request Supabase client and cache it on the H3 event. */
+/** Return server-only Supabase client with RLS bypass. */
 export function getSupabaseClient(event: any) {
-  const existing = clientCache.get(event)
-  if (existing) return existing
+  if (serviceClient) return serviceClient
 
-  const created = serverSupabaseClient(event)
-  clientCache.set(event, created)
-  return created
-}
+  const url = process.env.SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY
+  if (!url || !serviceKey) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Supabase server configuration is missing',
+    })
+  }
 
-/** Return per-request Supabase user and cache it on the H3 event. */
-export function getSupabaseUser(event: any) {
-  const existing = userCache.get(event)
-  if (existing) return existing
-
-  const created = serverSupabaseUser(event)
-  userCache.set(event, created)
-  return created
+  serviceClient = createClient(url, serviceKey, {
+    auth: {
+      detectSessionInUrl: false,
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  })
+  return serviceClient
 }
