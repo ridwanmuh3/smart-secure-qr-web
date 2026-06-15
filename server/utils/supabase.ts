@@ -13,8 +13,10 @@ export function resolveSupabaseConfig(env: SupabaseEnvironment = process.env) {
     ''
   ).trim()
   const serviceKey = (
-    env.SUPABASE_SERVICE_KEY ||
+    env.SUPABASE_SECRET_KEY ||
     env.SUPABASE_SERVICE_ROLE_KEY ||
+    env.SUPABASE_SERVICE_KEY ||
+    env.NUXT_SUPABASE_SECRET_KEY ||
     env.NUXT_SUPABASE_SERVICE_KEY ||
     env.NUXT_SUPABASE_SERVICE_ROLE_KEY ||
     ''
@@ -32,7 +34,7 @@ export function getSupabaseClient(_event?: unknown) {
     throw createError({
       statusCode: 503,
       statusMessage:
-        'Missing SUPABASE_URL or SUPABASE_SERVICE_KEY/SUPABASE_SERVICE_ROLE_KEY',
+        'Missing SUPABASE_URL or SUPABASE_SECRET_KEY/SUPABASE_SERVICE_ROLE_KEY',
     })
   }
 

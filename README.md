@@ -44,7 +44,7 @@ Create a `.env` file in the project root (see `.env.example`):
 
 ```env
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+SUPABASE_SECRET_KEY=sb_secret_your-secret-key
 NUXT_PUBLIC_BASE_URL=http://localhost:3000
 
 # Optional: one-time token TTL in seconds (default: 90)
@@ -54,8 +54,8 @@ NUXT_VERIFY_TOKEN_TTL_SEC=90
 NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
 ```
 
-`SUPABASE_SERVICE_KEY` remains supported for existing deployments. Keep either
-service-role variable server-only.
+`SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SERVICE_KEY` remain supported for
+legacy deployments. Keep all server key variables server-only.
 
 ### Database Setup
 

@@ -64,7 +64,20 @@ async function buildInnerPayload(
 // ─── Supabase ───
 
 describe("supabase: server configuration", () => {
-  it("accepts standard service-role key name", () => {
+  it("accepts current secret key name", () => {
+    assert.deepEqual(
+      resolveSupabaseConfig({
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SECRET_KEY: "sb_secret_current-key",
+      }),
+      {
+        url: "https://example.supabase.co",
+        serviceKey: "sb_secret_current-key",
+      },
+    );
+  });
+
+  it("accepts legacy service-role key name", () => {
     assert.deepEqual(
       resolveSupabaseConfig({
         SUPABASE_URL: "https://example.supabase.co",
@@ -77,16 +90,17 @@ describe("supabase: server configuration", () => {
     );
   });
 
-  it("keeps legacy service key precedence", () => {
+  it("prefers current secret key during legacy key rotation", () => {
     assert.deepEqual(
       resolveSupabaseConfig({
         SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SECRET_KEY: "sb_secret_current-key",
         SUPABASE_SERVICE_KEY: "legacy-key",
         SUPABASE_SERVICE_ROLE_KEY: "standard-key",
       }),
       {
         url: "https://example.supabase.co",
-        serviceKey: "legacy-key",
+        serviceKey: "sb_secret_current-key",
       },
     );
   });

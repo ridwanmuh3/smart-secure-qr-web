@@ -140,10 +140,10 @@ tasks:
           echo "OK:      $VAR"
         fi
       done
-      if [ -z "$SUPABASE_SERVICE_KEY" ] && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-        echo "MISSING: SUPABASE_SERVICE_KEY or SUPABASE_SERVICE_ROLE_KEY"
+      if [ -z "$SUPABASE_SECRET_KEY" ] && [ -z "$SUPABASE_SERVICE_KEY" ] && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+        echo "MISSING: SUPABASE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY, or SUPABASE_SERVICE_KEY"
         MISSING=1
       else
-        echo "OK:      Supabase service-role key"
+        echo "OK:      Supabase server key"
       fi
       [ $MISSING -eq 1 ] && exit 1 || echo "All required env vars present."
