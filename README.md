@@ -24,7 +24,7 @@ The system employs a dual-signature architecture (inner + outer ECDSA P-256 sign
 
 ## Prerequisites
 
-- **Node.js** >= 18
+- **Node.js** >= 20.19
 - A **Supabase** project (free tier works)
 
 ## Installation
@@ -96,6 +96,31 @@ npm run preview
 ```
 
 For deployment options, refer to the [Nuxt deployment documentation](https://nuxt.com/docs/getting-started/deployment).
+
+### Netlify
+
+`netlify.toml` deploys Nuxt with Nitro's Netlify server preset. Keep these
+settings when importing the repository:
+
+- Build command: `npm run build`
+- Publish directory: `dist`
+- Do not use `npm run generate`; static output does not deploy `server/api`
+
+Add these variables in **Netlify > Project configuration > Environment
+variables**. Local `.env` files are ignored by Git and are not uploaded:
+
+```env
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_your-secret-key
+NUXT_PUBLIC_BASE_URL=https://your-site.netlify.app
+NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
+NUXT_TRUSTED_PROXY=true
+```
+
+After changing variables, trigger a new deploy. Netlify buffered Functions have
+a 6 MB request/response limit and binary requests are base64 encoded, reducing
+the effective upload limit to about 4.5 MB. This app uses a 4 MB limit so
+issuer and verifier uploads fail in the browser before Netlify drops them.
 
 ## Architecture
 

@@ -2,10 +2,13 @@ import { extractSecureIdFromPDF } from "~~/server/utils/pdf";
 import { verifySecureId } from "~~/server/api/verifier/verify.post";
 import { hashSHA3 } from "~~/server/utils/crypto";
 import { isValidUuid } from "~~/server/utils/security";
+import {
+  MAX_BINARY_UPLOAD_BYTES,
+  MAX_BINARY_UPLOAD_LABEL,
+} from "#shared/constants/upload";
 
 /** Handle uploaded PDFs by extracting secure_id and comparing signed document hash. */
 export default defineEventHandler(async (event) => {
-  const maxUploadBytes = 20 * 1024 * 1024; // 20MB
   const formData = await readMultipartFormData(event);
   const fileField = formData?.find((f) => f.name === "file");
   if (!fileField?.data) return fail("PDF file is required");
@@ -17,8 +20,8 @@ export default defineEventHandler(async (event) => {
   ) {
     return fail("Only PDF file is allowed", 422);
   }
-  if (fileField.data.length > maxUploadBytes) {
-    return fail("File too large (max 20MB)", 413);
+  if (fileField.data.length > MAX_BINARY_UPLOAD_BYTES) {
+    return fail(`File too large (max ${MAX_BINARY_UPLOAD_LABEL})`, 413);
   }
   const fileBuffer = Buffer.from(fileField.data);
 

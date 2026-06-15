@@ -1,8 +1,8 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-let serviceClient: SupabaseClient | null = null
+let serviceClient: SupabaseClient | null = null;
 
-type SupabaseEnvironment = Record<string, string | undefined>
+type SupabaseEnvironment = Record<string, string | undefined>;
 
 /** Resolve server credentials across project and standard Supabase env names. */
 export function resolveSupabaseConfig(env: SupabaseEnvironment = process.env) {
@@ -10,8 +10,8 @@ export function resolveSupabaseConfig(env: SupabaseEnvironment = process.env) {
     env.SUPABASE_URL ||
     env.NUXT_SUPABASE_URL ||
     env.NUXT_PUBLIC_SUPABASE_URL ||
-    ''
-  ).trim()
+    ""
+  ).trim();
   const serviceKey = (
     env.SUPABASE_SECRET_KEY ||
     env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -19,23 +19,22 @@ export function resolveSupabaseConfig(env: SupabaseEnvironment = process.env) {
     env.NUXT_SUPABASE_SECRET_KEY ||
     env.NUXT_SUPABASE_SERVICE_KEY ||
     env.NUXT_SUPABASE_SERVICE_ROLE_KEY ||
-    ''
-  ).trim()
+    ""
+  ).trim();
 
-  return { url, serviceKey }
+  return { url, serviceKey };
 }
 
 /** Return server-only Supabase client with RLS bypass. */
 export function getSupabaseClient(_event?: unknown) {
-  if (serviceClient) return serviceClient
+  if (serviceClient) return serviceClient;
 
-  const { url, serviceKey } = resolveSupabaseConfig()
+  const { url, serviceKey } = resolveSupabaseConfig();
   if (!url || !serviceKey) {
     throw createError({
       statusCode: 503,
-      statusMessage:
-        'Missing SUPABASE_URL or SUPABASE_SECRET_KEY/SUPABASE_SERVICE_ROLE_KEY',
-    })
+      statusMessage: "Missing SUPABASE_URL or SUPABASE_SECRET_KEY/SUPABASE_SERVICE_ROLE_KEY",
+    });
   }
 
   serviceClient = createClient(url, serviceKey, {
@@ -44,6 +43,6 @@ export function getSupabaseClient(_event?: unknown) {
       persistSession: false,
       autoRefreshToken: false,
     },
-  })
-  return serviceClient
+  });
+  return serviceClient;
 }

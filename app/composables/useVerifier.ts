@@ -1,4 +1,8 @@
 import type { VerificationResult } from "#shared/types";
+import {
+  MAX_BINARY_UPLOAD_BYTES,
+  MAX_BINARY_UPLOAD_LABEL,
+} from "#shared/constants/upload";
 
 /** Share verifier state and actions for document, image, and camera workflows. */
 export function useVerifier() {
@@ -9,6 +13,11 @@ export function useVerifier() {
 
   /** Upload PDF document and verify embedded secure_id plus document hash. */
   async function verifyFromDocument(file: File) {
+    if (file.size > MAX_BINARY_UPLOAD_BYTES) {
+      error.value = `File too large. Netlify deployment supports up to ${MAX_BINARY_UPLOAD_LABEL}.`;
+      return;
+    }
+
     isVerifying.value = true;
     error.value = "";
     try {
@@ -32,6 +41,11 @@ export function useVerifier() {
 
   /** Upload QR image and verify the decoded secure_id. */
   async function verifyFromImage(file: File) {
+    if (file.size > MAX_BINARY_UPLOAD_BYTES) {
+      error.value = `Image too large. Netlify deployment supports up to ${MAX_BINARY_UPLOAD_LABEL}.`;
+      return;
+    }
+
     isVerifying.value = true;
     error.value = "";
     try {

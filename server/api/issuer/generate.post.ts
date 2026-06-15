@@ -8,6 +8,10 @@ import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
 import { failDatabase } from "~~/server/utils/database";
 import { isValidUuid } from "~~/server/utils/security";
 import { validateSignerProfile } from "#shared/utils/signer-profile";
+import {
+  MAX_BINARY_UPLOAD_BYTES,
+  MAX_BINARY_UPLOAD_LABEL,
+} from "#shared/constants/upload";
 
 /** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
@@ -17,16 +21,12 @@ export default defineEventHandler(async (event) => {
     if (error?.statusCode) throw error;
 
     console.error("Unexpected issuer generation error:", error);
-    return fail(
-      "Unexpected issuer failure. Check server log for exact cause.",
-      500,
-    );
+    return fail("Unexpected issuer failure. Check server log for exact cause.", 500);
   }
 });
 
 /** Execute issuer pipeline while route wrapper handles unexpected exceptions. */
 async function generateDocument(event: any) {
-  const maxUploadBytes = 20 * 1024 * 1024; // 20MB
   let formData;
   try {
     formData = await readMultipartFormData(event);
@@ -37,8 +37,7 @@ async function generateDocument(event: any) {
   if (!formData) return fail("Multipart form data required");
 
   // Parse multipart fields into typed issuer inputs.
-  const field = (name: string) =>
-    formData.find((f) => f.name === name)?.data?.toString() || "";
+  const field = (name: string) => formData.find((f) => f.name === name)?.data?.toString() || "";
   const keyPairId = field("key_pair_id");
   const validFrom = field("valid_from");
   const validUntil = field("valid_until");
@@ -54,11 +53,11 @@ async function generateDocument(event: any) {
 
   if (!keyPairId) return fail("key_pair_id is required");
   if (!isValidUuid(keyPairId)) return fail("key_pair_id is invalid", 422);
-  if (!validFrom || !validUntil)
-    return fail("valid_from and valid_until are required");
+  if (!validFrom || !validUntil) return fail("valid_from and valid_until are required");
   if (!fileField?.data) return fail("File is required");
-  if (fileField.data.length > maxUploadBytes)
-    return fail("File too large (max 20MB)", 413);
+  if (fileField.data.length > MAX_BINARY_UPLOAD_BYTES) {
+    return fail(`File too large (max ${MAX_BINARY_UPLOAD_LABEL})`, 413);
+  }
   const profileError = validateSignerProfile({
     name: signerName,
     role: signerRole,
@@ -72,14 +71,10 @@ async function generateDocument(event: any) {
   const isPdf = fileName.toLowerCase().endsWith(".pdf");
   const validFromDate = new Date(validFrom);
   const validUntilDate = new Date(validUntil);
-  if (
-    Number.isNaN(validFromDate.getTime()) ||
-    Number.isNaN(validUntilDate.getTime())
-  ) {
+  if (Number.isNaN(validFromDate.getTime()) || Number.isNaN(validUntilDate.getTime())) {
     return fail("Invalid validity date format", 422);
   }
-  if (validUntilDate <= validFromDate)
-    return fail("valid_until must be after valid_from", 422);
+  if (validUntilDate <= validFromDate) return fail("valid_until must be after valid_from", 422);
   const maxWindowMs = 1000 * 60 * 60 * 24 * 365; // 1 year
   if (validUntilDate.getTime() - validFromDate.getTime() > maxWindowMs) {
     return fail("Validity window too long (max 1 year)", 422);
@@ -109,8 +104,7 @@ async function generateDocument(event: any) {
   if (!keyRow.private_key) return fail("Key pair has no private key", 422);
 
   const secureId = crypto.randomUUID();
-  const baseUrl =
-    process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin;
+  const baseUrl = process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin;
   const qrContent = `${baseUrl}/r/${secureId}`;
   let qrBase64: string;
   try {
@@ -151,10 +145,7 @@ async function generateDocument(event: any) {
     innerSig = await sign(keyRow.private_key, hashBytes);
   } catch (error) {
     console.error("Document signing failed:", error);
-    return fail(
-      "Signing key is invalid. Create or import a new private key.",
-      422,
-    );
+    return fail("Signing key is invalid. Create or import a new private key.", 422);
   }
 
   // 3. Build inner payload: UUID(16) + Hash(32) + SigLen(2) + InnerSig(variable) + FileName
@@ -183,19 +174,13 @@ async function generateDocument(event: any) {
   const timestampBuf = Buffer.alloc(8);
   timestampBuf.writeBigInt64LE(BigInt(timestamp));
 
-  const outerData = Buffer.concat([
-    timestampBuf,
-    Buffer.from(encryptResult.ciphertext, "utf-8"),
-  ]);
+  const outerData = Buffer.concat([timestampBuf, Buffer.from(encryptResult.ciphertext, "utf-8")]);
   let outerSig: Buffer;
   try {
     outerSig = await sign(keyRow.private_key, outerData);
   } catch (error) {
     console.error("Payload signing failed:", error);
-    return fail(
-      "Signing key is invalid. Create or import a new private key.",
-      422,
-    );
+    return fail("Signing key is invalid. Create or import a new private key.", 422);
   }
 
   // 6. Store in Supabase

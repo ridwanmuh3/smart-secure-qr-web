@@ -1,4 +1,8 @@
 import type { KeyPairInfo, GenerateResult } from "#shared/types";
+import {
+  MAX_BINARY_UPLOAD_BYTES,
+  MAX_BINARY_UPLOAD_LABEL,
+} from "#shared/constants/upload";
 
 /** Share issuer form state and actions for QR generation. */
 export function useIssuer() {
@@ -23,6 +27,17 @@ export function useIssuer() {
 
   // Detect PDF uploads so issuer can embed QR into document bytes.
   const isPDF = computed(() => fileName.value.toLowerCase().endsWith(".pdf"));
+
+  /** Extract useful API detail from ofetch errors. */
+  function getRequestError(error: any, fallback: string): string {
+    return (
+      error.data?.statusMessage ||
+      error.data?.message ||
+      error.statusMessage ||
+      error.message ||
+      fallback
+    );
+  }
 
   /** Format Date into datetime-local input value. */
   function formatDatetimeLocal(d: Date): string {
@@ -54,6 +69,14 @@ export function useIssuer() {
 
   /** Store selected document metadata in issuer form state. */
   function setFile(f: File) {
+    if (f.size > MAX_BINARY_UPLOAD_BYTES) {
+      file.value = null;
+      fileName.value = "";
+      fileSize.value = 0;
+      error.value = `File too large. Netlify deployment supports up to ${MAX_BINARY_UPLOAD_LABEL}.`;
+      return;
+    }
+
     file.value = f;
     fileName.value = f.name;
     fileSize.value = f.size;
@@ -76,6 +99,10 @@ export function useIssuer() {
       }
     } catch (e: any) {
       console.error("Failed to load keys:", e);
+      error.value = getRequestError(
+        e,
+        "Failed to load signing keys. Check deployed API and Supabase environment variables.",
+      );
     }
   }
 
@@ -119,12 +146,7 @@ export function useIssuer() {
 
       result.value = res.data;
     } catch (e: any) {
-      error.value =
-        e.data?.statusMessage ||
-        e.data?.message ||
-        e.statusMessage ||
-        e.message ||
-        "Failed to create QR code";
+      error.value = getRequestError(e, "Failed to create QR code");
     } finally {
       isGenerating.value = false;
     }

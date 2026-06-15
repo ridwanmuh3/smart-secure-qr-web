@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { Icon } from '@iconify/vue'
+  import { MAX_BINARY_UPLOAD_LABEL } from '#shared/constants/upload'
 
   const props = defineProps<{
     fileName: string
@@ -51,7 +52,7 @@
         <Icon icon="lucide:cloud-upload" class="w-7 h-7 text-emerald-500" />
       </div>
       <p class="text-sm font-semibold text-gray-700">Click or drag to select a document</p>
-      <p class="text-xs text-gray-400 mt-1.5">PDF, PNG, JPG (Max. 50MB)</p>
+      <p class="text-xs text-gray-400 mt-1.5">PDF, PNG, JPG (Max. {{ MAX_BINARY_UPLOAD_LABEL }})</p>
     </div>
 
     <div v-else class="border border-emerald-200 rounded-xl p-4 bg-emerald-50/30">

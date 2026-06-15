@@ -1,14 +1,19 @@
 import { readQRFromImage } from "~~/server/utils/qr";
 import { verifySecureId } from "~~/server/api/verifier/verify.post";
 import { isValidUuid } from "~~/server/utils/security";
+import {
+  MAX_BINARY_UPLOAD_BYTES,
+  MAX_BINARY_UPLOAD_LABEL,
+} from "#shared/constants/upload";
 
 /** Handle uploaded QR images by decoding secure_id and running server verification. */
 export default defineEventHandler(async (event) => {
-  const maxUploadBytes = 10 * 1024 * 1024; // 10MB
   const formData = await readMultipartFormData(event);
   const fileField = formData?.find((f) => f.name === "file");
   if (!fileField?.data) return fail("Image file is required");
-  if (fileField.data.length > maxUploadBytes) return fail("Image too large (max 10MB)", 413);
+  if (fileField.data.length > MAX_BINARY_UPLOAD_BYTES) {
+    return fail(`Image too large (max ${MAX_BINARY_UPLOAD_LABEL})`, 413);
+  }
   const fileBuffer = Buffer.from(fileField.data);
 
   const qrData = await readQRFromImage(fileBuffer);
