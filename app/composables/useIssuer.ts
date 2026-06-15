@@ -115,6 +115,7 @@ export function useIssuer() {
     } catch (e: any) {
       error.value =
         e.data?.message ||
+        e.data?.statusMessage ||
         e.statusMessage ||
         e.message ||
         "Failed to create QR code";

@@ -69,6 +69,11 @@ Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor
    - [`supabase/migrations/004_harden_verification_rls.sql`](supabase/migrations/004_harden_verification_rls.sql) — tightens RLS on `scan_logs` and `verification_tokens` to owner-only access
    - [`supabase/migrations/005_scan_risk_optimization.sql`](supabase/migrations/005_scan_risk_optimization.sql) — adds public key snapshots, source fingerprints, aggregate scan stats, and time-decay clone risk scoring
    - [`supabase/migrations/006_remove_login_shared_workspace.sql`](supabase/migrations/006_remove_login_shared_workspace.sql) — consolidates records into shared workspace and enables service-role scan scoring without login
+   - [`supabase/migrations/007_repair_qr_payload_key_snapshot.sql`](supabase/migrations/007_repair_qr_payload_key_snapshot.sql) — repairs missing QR payload key snapshot columns and reloads PostgREST schema cache
+
+For error `Could not find the 'public_key' column of 'qr_payloads' in the
+schema cache`, run migration `007` in Supabase SQL Editor, then retry document
+creation.
 
 ## Development
 

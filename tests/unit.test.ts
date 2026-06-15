@@ -33,6 +33,7 @@ import {
   fingerprintScanSource,
 } from "../server/utils/security.js";
 import { resolveSupabaseConfig } from "../server/utils/supabase.js";
+import { classifyDatabaseError } from "../server/utils/database.js";
 
 // ─── Helpers ───
 
@@ -101,6 +102,58 @@ describe("supabase: server configuration", () => {
       {
         url: "https://example.supabase.co",
         serviceKey: "sb_secret_current-key",
+      },
+    );
+  });
+});
+
+describe("database: error classification", () => {
+  it("reports missing migration as service unavailable", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        {
+          code: "PGRST204",
+          message:
+            "Could not find the 'public_key' column of 'qr_payloads' in the schema cache",
+        },
+        "create document",
+      ),
+      {
+        statusCode: 503,
+        message:
+          "Database schema is outdated for create document. Apply Supabase migrations 001-007 in order.",
+      },
+    );
+  });
+
+  it("reports RLS failure as server credential error", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        {
+          code: "42501",
+          message:
+            "new row violates row-level security policy for table qr_payloads",
+        },
+        "create document",
+      ),
+      {
+        statusCode: 503,
+        message:
+          "Supabase server credential lacks service-role access for create document.",
+      },
+    );
+  });
+
+  it("keeps unknown database failures out of 400 responses", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        { code: "XX000", message: "unexpected database failure" },
+        "create document",
+      ),
+      {
+        statusCode: 500,
+        message:
+          "Database operation failed while trying to create document.",
       },
     );
   });

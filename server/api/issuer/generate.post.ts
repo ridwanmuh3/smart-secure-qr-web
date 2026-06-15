@@ -5,6 +5,8 @@ import { generateQRBase64, generateQRBuffer } from "~~/server/utils/qr";
 import { embedQRInPDF } from "~~/server/utils/pdf";
 import { getSupabaseClient } from "~~/server/utils/supabase";
 import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
+import { failDatabase } from "~~/server/utils/database";
+import { isValidUuid } from "~~/server/utils/security";
 
 /** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
@@ -26,6 +28,7 @@ export default defineEventHandler(async (event) => {
   const fileField = formData.find((f) => f.name === "file");
 
   if (!keyPairId) return fail("key_pair_id is required");
+  if (!isValidUuid(keyPairId)) return fail("key_pair_id is invalid", 422);
   if (!validFrom || !validUntil)
     return fail("valid_from and valid_until are required");
   if (!fileField?.data) return fail("File is required");
@@ -60,8 +63,12 @@ export default defineEventHandler(async (event) => {
     .is("revoked_at", null)
     .single();
 
-  if (keyErr || !keyRow) return fail("Key pair not found", 404);
-  if (!keyRow.private_key) return fail("Key pair has no private key");
+  if (keyErr) {
+    if (keyErr.code === "PGRST116") return fail("Key pair not found", 404);
+    return failDatabase(keyErr, "load signing key");
+  }
+  if (!keyRow) return fail("Key pair not found", 404);
+  if (!keyRow.private_key) return fail("Key pair has no private key", 422);
 
   const secureId = crypto.randomUUID();
   const baseUrl =
@@ -110,7 +117,13 @@ export default defineEventHandler(async (event) => {
   ]);
 
   // 4. Time-lock encrypt inner payload (unlocks at valid_from)
-  const encryptResult = await tlockEncrypt(innerPayload, validFromDate);
+  let encryptResult: Awaited<ReturnType<typeof tlockEncrypt>>;
+  try {
+    encryptResult = await tlockEncrypt(innerPayload, validFromDate);
+  } catch (error) {
+    console.error("Time-lock encryption failed:", error);
+    return fail("Time-lock service is unavailable. Try again shortly.", 503);
+  }
 
   // 5. Outer signature: sign(timestamp + encrypted_payload)
   const timestamp = Math.floor(validFromDate.getTime() / 1000);
@@ -142,7 +155,7 @@ export default defineEventHandler(async (event) => {
     valid_until: validUntilDate.toISOString(),
   });
 
-  if (insertErr) return fail(insertErr.message);
+  if (insertErr) return failDatabase(insertErr, "create document");
 
   return ok({
     secure_id: secureId,
