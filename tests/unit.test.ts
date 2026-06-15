@@ -154,7 +154,25 @@ describe("database: error classification", () => {
       {
         statusCode: 500,
         message:
-          "Database operation failed while trying to create document.",
+          "Database operation failed while trying to create document (code XX000).",
+      },
+    );
+  });
+
+  it("reports not-null failures as incomplete migration state", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        {
+          code: "23502",
+          message:
+            'null value in column "public_key" violates not-null constraint',
+        },
+        "create document",
+      ),
+      {
+        statusCode: 503,
+        message:
+          "Database schema or existing data is inconsistent for create document. Apply Supabase migrations 001-009 in order and verify migration 009 completed.",
       },
     );
   });

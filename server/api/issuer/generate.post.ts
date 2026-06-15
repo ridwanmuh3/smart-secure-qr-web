@@ -113,7 +113,16 @@ export default defineEventHandler(async (event) => {
 
   // 2. Inner signature: sign the hash
   const hashBytes = Buffer.from(documentHash, "hex");
-  const innerSig = await sign(keyRow.private_key, hashBytes);
+  let innerSig: Buffer;
+  try {
+    innerSig = await sign(keyRow.private_key, hashBytes);
+  } catch (error) {
+    console.error("Document signing failed:", error);
+    return fail(
+      "Signing key is invalid. Create or import a new private key.",
+      422,
+    );
+  }
 
   // 3. Build inner payload: UUID(16) + Hash(32) + SigLen(2) + InnerSig(variable) + FileName
   const uuidBytes = Buffer.from(secureId.replace(/-/g, ""), "hex");
@@ -145,7 +154,16 @@ export default defineEventHandler(async (event) => {
     timestampBuf,
     Buffer.from(encryptResult.ciphertext, "utf-8"),
   ]);
-  const outerSig = await sign(keyRow.private_key, outerData);
+  let outerSig: Buffer;
+  try {
+    outerSig = await sign(keyRow.private_key, outerData);
+  } catch (error) {
+    console.error("Payload signing failed:", error);
+    return fail(
+      "Signing key is invalid. Create or import a new private key.",
+      422,
+    );
+  }
 
   // 6. Store in Supabase
   const { error: insertErr } = await client.from("qr_payloads").insert({

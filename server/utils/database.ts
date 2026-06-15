@@ -30,6 +30,14 @@ export function classifyDatabaseError(
     }
   }
 
+  if (code === '23502' || detail.includes('not-null constraint')) {
+    return {
+      statusCode: 503,
+      message:
+        `Database schema or existing data is inconsistent for ${operation}. Apply Supabase migrations 001-009 in order and verify migration 009 completed.`,
+    }
+  }
+
   if (
     code === '42501' ||
     detail.includes('row-level security') ||
@@ -49,9 +57,25 @@ export function classifyDatabaseError(
     }
   }
 
+  if (code === '23505') {
+    return {
+      statusCode: 409,
+      message: `Record already exists for ${operation}.`,
+    }
+  }
+
+  if (code === '22001') {
+    return {
+      statusCode: 422,
+      message: `Submitted value is too long for ${operation}.`,
+    }
+  }
+
   return {
     statusCode: 500,
-    message: `Database operation failed while trying to ${operation}.`,
+    message:
+      `Database operation failed while trying to ${operation}` +
+      `${code ? ` (code ${code})` : ''}.`,
   }
 }
 

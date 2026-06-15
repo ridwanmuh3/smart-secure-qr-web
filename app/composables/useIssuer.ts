@@ -120,8 +120,8 @@ export function useIssuer() {
       result.value = res.data;
     } catch (e: any) {
       error.value =
-        e.data?.message ||
         e.data?.statusMessage ||
+        e.data?.message ||
         e.statusMessage ||
         e.message ||
         "Failed to create QR code";

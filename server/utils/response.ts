@@ -7,7 +7,7 @@ export function ok<T>(data: T) {
 
 /** Throw an H3 error with consistent status message handling. */
 export function fail(message: string, statusCode = 400): never {
-  throw createError({ statusCode, statusMessage: message })
+  throw createError({ statusCode, statusMessage: message, message })
 }
 
 const TRUSTED_PROXY = process.env.NUXT_TRUSTED_PROXY === 'true'
