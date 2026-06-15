@@ -2,7 +2,7 @@
 -- Repair QR payload public-key snapshot schema
 -- ============================================================
 
--- Some deployments skipped the first section of migration 005, leaving
+-- Some deployments ski ped the first section of migration 005, leaving
 -- PostgREST unable to insert or select public-key snapshots.
 ALTER TABLE public.qr_payloads
   ADD COLUMN IF NOT EXISTS public_key TEXT,

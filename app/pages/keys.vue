@@ -3,7 +3,7 @@ import { Icon } from '@iconify/vue'
 
 const {
   keys, isLoading, error,
-  loadKeys, generateKey, deleteKey, setDefault,
+  loadKeys, generateKey, revokeKey, removeKey, setDefault,
   exportKey, exportPrivate, importKey,
 } = useKeyManagement()
 
@@ -44,6 +44,14 @@ function handleImportFile(e: Event) {
 function formatDate(d: string) {
   try { return new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) }
   catch { return d }
+}
+
+/** Confirm permanent removal because revoked key material cannot be restored. */
+async function handleRemoveKey(id: string, name: string) {
+  const confirmed = window.confirm(
+    `Permanently remove "${name}"? Existing signed QR codes will remain verifiable.`,
+  )
+  if (confirmed) await removeKey(id)
 }
 </script>
 
@@ -140,7 +148,12 @@ function formatDate(d: string) {
             </button>
             <button v-if="!key.revoked_at"
               class="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
-              title="Revoke" @click="deleteKey(key.id)">
+              title="Revoke" @click="revokeKey(key.id)">
+              <Icon icon="lucide:ban" class="w-4 h-4" />
+            </button>
+            <button v-else
+              class="p-2 text-gray-400 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+              title="Remove permanently" @click="handleRemoveKey(key.id, key.name)">
               <Icon icon="lucide:trash-2" class="w-4 h-4" />
             </button>
           </div>

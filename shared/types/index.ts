@@ -20,7 +20,7 @@ export interface QRPayloadRow {
   encrypted_payload: string  // base64
   outer_signature: string    // base64
   timestamp: number
-  key_pair_id: string
+  key_pair_id: string | null
   public_key?: string | null
   public_key_fingerprint?: string | null
   metadata: string

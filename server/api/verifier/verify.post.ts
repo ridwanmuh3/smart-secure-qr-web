@@ -108,6 +108,13 @@ export async function verifySecureId(
 
   // Fallback for rows issued before public_key snapshot migration.
   if (!publicKeyB64) {
+    if (!payload.key_pair_id) {
+      return ok<VerificationResult>({
+        status: "error",
+        message: "Public key not found",
+      });
+    }
+
     const { data: keyRow } = await client
       .from("key_pairs")
       .select("public_key")

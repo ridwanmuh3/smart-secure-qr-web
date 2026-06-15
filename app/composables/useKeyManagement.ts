@@ -32,14 +32,28 @@ export function useKeyManagement() {
     }
   }
 
-  /** Revoke an existing key and refresh key list. */
-  async function deleteKey(id: string) {
+  /** Revoke an active key and refresh key list. */
+  async function revokeKey(id: string) {
     try {
       await $fetch(`/api/keys/${id}`, { method: 'DELETE' })
       await loadKeys()
     }
     catch (e: any) {
       error.value = e.data?.message || 'Failed to revoke key'
+    }
+  }
+
+  /** Permanently remove a revoked key and refresh key list. */
+  async function removeKey(id: string) {
+    try {
+      await $fetch(`/api/keys/${id}`, {
+        method: 'DELETE',
+        query: { permanent: true },
+      })
+      await loadKeys()
+    }
+    catch (e: any) {
+      error.value = e.data?.message || 'Failed to remove key'
     }
   }
 
@@ -103,7 +117,7 @@ export function useKeyManagement() {
 
   return {
     keys, isLoading, error,
-    loadKeys, generateKey, deleteKey, setDefault,
+    loadKeys, generateKey, revokeKey, removeKey, setDefault,
     exportKey, exportPrivate, importKey,
   }
 }

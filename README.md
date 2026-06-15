@@ -71,6 +71,7 @@ Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor
    - [`supabase/migrations/006_remove_login_shared_workspace.sql`](supabase/migrations/006_remove_login_shared_workspace.sql) — consolidates records into shared workspace and enables service-role scan scoring without login
    - [`supabase/migrations/007_repair_qr_payload_key_snapshot.sql`](supabase/migrations/007_repair_qr_payload_key_snapshot.sql) — repairs missing QR payload key snapshot columns and reloads PostgREST schema cache
    - [`supabase/migrations/008_add_signer_profile_metadata.sql`](supabase/migrations/008_add_signer_profile_metadata.sql) — adds structured signer name, role, institution/company, and email metadata
+   - [`supabase/migrations/009_remove_revoked_managed_keys.sql`](supabase/migrations/009_remove_revoked_managed_keys.sql) — allows permanent removal of revoked managed keys while retaining QR payload key snapshots
 
 For error `Could not find the 'public_key' column of 'qr_payloads' in the
 schema cache`, run migration `007` in Supabase SQL Editor, then retry document
@@ -231,7 +232,7 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
 
 - App uses one shared workspace with one active (non-revoked) ECDSA P-256 key pair
 - Keys can be generated in-browser or imported; private keys are stored encrypted server-side
-- A key can be revoked (soft-delete via `revoked_at`), after which it can no longer be used to issue new QR codes but existing verifications continue to reference the stored public key in `qr_payloads`
+- A key can be revoked, then permanently removed; existing verifications continue to use stored public-key snapshots in `qr_payloads`
 
 ### Security — Attack Resistance
 
