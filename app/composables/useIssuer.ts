@@ -10,6 +10,10 @@ export function useIssuer() {
   const selectedKeyId = ref("");
   const metadata = ref("");
   const issuerID = ref("");
+  const signerName = ref("");
+  const signerRole = ref("");
+  const organizationName = ref("");
+  const signerEmail = ref("");
   const qrPosition = ref("bottom-right");
   const qrPage = ref(0);
   const qrSize = ref(30);
@@ -99,6 +103,10 @@ export function useIssuer() {
       formData.append("valid_until", new Date(validUntil.value).toISOString());
       formData.append("issuer_id", issuerID.value);
       formData.append("metadata", metadata.value);
+      formData.append("signer_name", signerName.value);
+      formData.append("signer_role", signerRole.value);
+      formData.append("organization_name", organizationName.value);
+      formData.append("signer_email", signerEmail.value);
       formData.append("qr_position", qrPosition.value);
       formData.append("qr_page", qrPage.value.toString());
       formData.append("qr_size", qrSize.value.toString());
@@ -168,6 +176,10 @@ export function useIssuer() {
     selectedKeyId,
     metadata,
     issuerID,
+    signerName,
+    signerRole,
+    organizationName,
+    signerEmail,
     qrPosition,
     qrPage,
     qrSize,

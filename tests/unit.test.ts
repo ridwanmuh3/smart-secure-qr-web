@@ -34,6 +34,7 @@ import {
 } from "../server/utils/security.js";
 import { resolveSupabaseConfig } from "../server/utils/supabase.js";
 import { classifyDatabaseError } from "../server/utils/database.js";
+import { validateSignerProfile } from "../shared/utils/signer-profile.js";
 
 // ─── Helpers ───
 
@@ -121,7 +122,7 @@ describe("database: error classification", () => {
       {
         statusCode: 503,
         message:
-          "Database schema is outdated for create document. Apply Supabase migrations 001-007 in order.",
+          "Database schema is outdated for create document. Apply Supabase migrations 001-008 in order.",
       },
     );
   });
@@ -155,6 +156,52 @@ describe("database: error classification", () => {
         message:
           "Database operation failed while trying to create document.",
       },
+    );
+  });
+});
+
+// ─── Signer profile ───
+
+describe("signer profile: validation", () => {
+  it("accepts blank and complete profiles", () => {
+    assert.equal(
+      validateSignerProfile({
+        name: "",
+        role: "",
+        organization: "",
+        email: "",
+      }),
+      null,
+    );
+    assert.equal(
+      validateSignerProfile({
+        name: "Jane Doe",
+        role: "Department Head",
+        organization: "Example University",
+        email: "jane.doe@example.edu",
+      }),
+      null,
+    );
+  });
+
+  it("rejects invalid email and oversized fields", () => {
+    assert.equal(
+      validateSignerProfile({
+        name: "Jane Doe",
+        role: "",
+        organization: "",
+        email: "invalid-email",
+      }),
+      "signer_email is invalid",
+    );
+    assert.equal(
+      validateSignerProfile({
+        name: "x".repeat(161),
+        role: "",
+        organization: "",
+        email: "",
+      }),
+      "signer_name is too long (max 160 characters)",
     );
   });
 });

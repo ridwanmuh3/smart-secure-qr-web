@@ -26,7 +26,7 @@ export function classifyDatabaseError(
     return {
       statusCode: 503,
       message:
-        `Database schema is outdated for ${operation}. Apply Supabase migrations 001-007 in order.`,
+        `Database schema is outdated for ${operation}. Apply Supabase migrations 001-008 in order.`,
     }
   }
 

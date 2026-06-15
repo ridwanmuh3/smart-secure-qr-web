@@ -10,6 +10,11 @@
     reset: []
   }>()
 
+  const hasSignerProfile = computed(() => {
+    const profile = props.result.signer_profile
+    return !!(profile?.name || profile?.role || profile?.organization || profile?.email)
+  })
+
   // Map verification status to display icon, label, and color classes.
   const statusConfig = computed(() => {
     switch (props.result.status) {
@@ -69,6 +74,31 @@
       This QR has been scanned {{ result.scan_count }} times.
     </div>
 
+    <!-- Signer profile -->
+    <div v-if="hasSignerProfile"
+      class="bg-white rounded-2xl border border-gray-200/80 p-5 text-sm space-y-2.5">
+      <h4 class="font-bold text-gray-900 mb-3">Signer Details</h4>
+      <div v-if="result.signer_profile?.name" class="flex justify-between gap-4">
+        <span class="text-gray-500">Name</span>
+        <span class="text-gray-700 font-medium text-right">{{ result.signer_profile.name }}</span>
+      </div>
+      <div v-if="result.signer_profile?.role" class="flex justify-between gap-4">
+        <span class="text-gray-500">Position / Role</span>
+        <span class="text-gray-700 text-right">{{ result.signer_profile.role }}</span>
+      </div>
+      <div v-if="result.signer_profile?.organization" class="flex justify-between gap-4">
+        <span class="text-gray-500">Institution / Company</span>
+        <span class="text-gray-700 text-right">{{ result.signer_profile.organization }}</span>
+      </div>
+      <div v-if="result.signer_profile?.email" class="flex justify-between gap-4">
+        <span class="text-gray-500">Email</span>
+        <a :href="`mailto:${result.signer_profile.email}`"
+          class="text-emerald-700 hover:text-emerald-800 text-right break-all">
+          {{ result.signer_profile.email }}
+        </a>
+      </div>
+    </div>
+
     <!-- Detail info (for authentic, cloned, not_yet_valid, expired) -->
     <div v-if="['authentic', 'cloned', 'not_yet_valid', 'expired'].includes(result.status) && result.file_name"
       class="bg-white rounded-2xl border border-gray-200/80 p-5 text-sm space-y-2.5">
@@ -91,7 +121,7 @@
       <div v-if="result.public_key_hex" class="flex justify-between"><span class="text-gray-500">Fingerprint</span><span
           class="font-mono text-xs text-gray-600">{{ result.public_key_hex?.substring(0, 8) }}</span></div>
       <div v-if="result.metadata" class="flex justify-between"><span class="text-gray-500">Metadata</span><span
-          class="text-gray-700">{{ result.metadata }}</span></div>
+          class="text-gray-700 text-right whitespace-pre-wrap">{{ result.metadata }}</span></div>
       <div class="flex justify-between"><span class="text-gray-500">Total Scans</span><span class="text-gray-700">{{
         result.scan_count }}</span></div>
       <div v-if="result.unique_ip_count" class="flex justify-between"><span class="text-gray-500">Unique Sources</span><span

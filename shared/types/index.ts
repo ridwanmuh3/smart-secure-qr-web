@@ -25,6 +25,10 @@ export interface QRPayloadRow {
   public_key_fingerprint?: string | null
   issuer_id: string
   metadata: string
+  signer_name: string
+  signer_role: string
+  organization_name: string
+  signer_email: string
   valid_from: string
   valid_until: string
   created_at: string
@@ -68,6 +72,13 @@ export interface GenerateResult {
   public_key: string
 }
 
+export interface SignerProfile {
+  name: string
+  role: string
+  organization: string
+  email: string
+}
+
 export interface VerificationResult {
   status: 'authentic' | 'tampered' | 'not_yet_valid' | 'expired' | 'replay_blocked' | 'cloned' | 'error'
   message: string
@@ -79,6 +90,7 @@ export interface VerificationResult {
   valid_from?: string
   valid_until?: string
   metadata?: string
+  signer_profile?: SignerProfile
   public_key_hex?: string
   scan_count?: number
   unique_ip_count?: number
@@ -105,6 +117,10 @@ export interface IssuerConfig {
   valid_until: string
   metadata: string
   issuer_id: string
+  signer_name: string
+  signer_role: string
+  organization_name: string
+  signer_email: string
   qr_position: string
   qr_page: number
   qr_size: number

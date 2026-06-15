@@ -3,7 +3,8 @@ import { Icon } from '@iconify/vue'
 
 const {
   fileName, fileSize, validFrom, validUntil,
-  selectedKeyId, metadata, issuerID, qrPosition, qrPage, qrSize,
+  selectedKeyId, metadata, issuerID, signerName, signerRole,
+  organizationName, signerEmail, qrPosition, qrPage, qrSize,
   isGenerating, result, error, keys, isPDF,
   setFile, setTimePreset, loadKeys, generateQR, saveQR, savePDF, reset,
 } = useIssuer()
@@ -84,24 +85,48 @@ onMounted(() => loadKeys())
           </div>
         </Transition>
 
-        <!-- 5. Metadata -->
+        <!-- 5. Signer profile and metadata -->
         <div class="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm card-hover">
           <h2 class="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
             <span
               class="w-6 h-6 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center text-xs font-bold">{{
                 isPDF ? '5' : '4' }}</span>
-            Additional Information
+            Signer & Additional Information
           </h2>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1.5">Issuer ID</label>
-              <input v-model="issuerID" type="text" placeholder="Optional"
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Signer Name</label>
+              <input v-model="signerName" type="text" maxlength="160" autocomplete="name"
+                placeholder="e.g. Jane Doe"
                 class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1.5">Metadata</label>
-              <input v-model="metadata" type="text" placeholder="Optional"
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Email</label>
+              <input v-model="signerEmail" type="email" maxlength="320" autocomplete="email"
+                placeholder="name@example.com"
                 class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Institution / Company</label>
+              <input v-model="organizationName" type="text" maxlength="200" autocomplete="organization"
+                placeholder="e.g. Example University"
+                class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Position / Role</label>
+              <input v-model="signerRole" type="text" maxlength="160" autocomplete="organization-title"
+                placeholder="e.g. Department Head"
+                class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Issuer ID</label>
+              <input v-model="issuerID" type="text" placeholder="Optional reference ID"
+                class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1.5">Additional Notes</label>
+              <textarea v-model="metadata" rows="3" placeholder="Optional document metadata or notes"
+                class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200 resize-y"></textarea>
             </div>
           </div>
         </div>

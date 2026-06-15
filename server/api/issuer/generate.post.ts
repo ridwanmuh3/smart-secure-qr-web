@@ -7,6 +7,7 @@ import { getSupabaseClient } from "~~/server/utils/supabase";
 import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
 import { failDatabase } from "~~/server/utils/database";
 import { isValidUuid } from "~~/server/utils/security";
+import { validateSignerProfile } from "#shared/utils/signer-profile";
 
 /** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
@@ -22,6 +23,10 @@ export default defineEventHandler(async (event) => {
   const validUntil = field("valid_until");
   const issuerId = field("issuer_id");
   const metadata = field("metadata");
+  const signerName = field("signer_name").trim();
+  const signerRole = field("signer_role").trim();
+  const organizationName = field("organization_name").trim();
+  const signerEmail = field("signer_email").trim();
   const qrPosition = field("qr_position") || "bottom-right";
   const qrPage = parseInt(field("qr_page") || "0", 10);
   const qrSize = parseInt(field("qr_size") || "30", 10);
@@ -34,6 +39,13 @@ export default defineEventHandler(async (event) => {
   if (!fileField?.data) return fail("File is required");
   if (fileField.data.length > maxUploadBytes)
     return fail("File too large (max 20MB)", 413);
+  const profileError = validateSignerProfile({
+    name: signerName,
+    role: signerRole,
+    organization: organizationName,
+    email: signerEmail,
+  });
+  if (profileError) return fail(profileError, 422);
 
   const fileData = Buffer.from(fileField.data);
   const fileName = fileField.filename || "unknown";
@@ -151,6 +163,10 @@ export default defineEventHandler(async (event) => {
     owner_id: SHARED_WORKSPACE_ID,
     issuer_id: issuerId,
     metadata,
+    signer_name: signerName,
+    signer_role: signerRole,
+    organization_name: organizationName,
+    signer_email: signerEmail,
     valid_from: validFromDate.toISOString(),
     valid_until: validUntilDate.toISOString(),
   });
