@@ -107,8 +107,6 @@
           class="text-gray-700 font-medium">{{ result.file_name }}</span></div>
       <div class="flex justify-between"><span class="text-gray-500">Size</span><span class="text-gray-700">{{
         formatSize(result.file_size) }}</span></div>
-      <div v-if="result.issuer_id" class="flex justify-between"><span class="text-gray-500">Issuer</span><span
-          class="text-gray-700">{{ result.issuer_id }}</span></div>
       <div class="flex justify-between"><span class="text-gray-500">Signed</span><span class="text-gray-700">{{
         formatDate(result.issued_at) }}</span></div>
       <div class="flex justify-between"><span class="text-gray-500">Valid From</span><span

@@ -9,7 +9,6 @@ export function useIssuer() {
   const validUntil = ref("");
   const selectedKeyId = ref("");
   const metadata = ref("");
-  const issuerID = ref("");
   const signerName = ref("");
   const signerRole = ref("");
   const organizationName = ref("");
@@ -101,7 +100,6 @@ export function useIssuer() {
       formData.append("key_pair_id", selectedKeyId.value);
       formData.append("valid_from", new Date(validFrom.value).toISOString());
       formData.append("valid_until", new Date(validUntil.value).toISOString());
-      formData.append("issuer_id", issuerID.value);
       formData.append("metadata", metadata.value);
       formData.append("signer_name", signerName.value);
       formData.append("signer_role", signerRole.value);
@@ -175,7 +173,6 @@ export function useIssuer() {
     validUntil,
     selectedKeyId,
     metadata,
-    issuerID,
     signerName,
     signerRole,
     organizationName,

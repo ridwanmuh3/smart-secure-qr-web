@@ -23,7 +23,6 @@ export interface QRPayloadRow {
   key_pair_id: string
   public_key?: string | null
   public_key_fingerprint?: string | null
-  issuer_id: string
   metadata: string
   signer_name: string
   signer_role: string
@@ -85,7 +84,6 @@ export interface VerificationResult {
   document_hash?: string
   file_name?: string
   file_size?: number
-  issuer_id?: string
   issued_at?: string
   valid_from?: string
   valid_until?: string
@@ -116,7 +114,6 @@ export interface IssuerConfig {
   valid_from: string
   valid_until: string
   metadata: string
-  issuer_id: string
   signer_name: string
   signer_role: string
   organization_name: string

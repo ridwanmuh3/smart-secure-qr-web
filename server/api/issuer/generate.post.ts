@@ -21,7 +21,6 @@ export default defineEventHandler(async (event) => {
   const keyPairId = field("key_pair_id");
   const validFrom = field("valid_from");
   const validUntil = field("valid_until");
-  const issuerId = field("issuer_id");
   const metadata = field("metadata");
   const signerName = field("signer_name").trim();
   const signerRole = field("signer_role").trim();
@@ -161,7 +160,6 @@ export default defineEventHandler(async (event) => {
     public_key: keyRow.public_key,
     public_key_fingerprint: keyRow.fingerprint,
     owner_id: SHARED_WORKSPACE_ID,
-    issuer_id: issuerId,
     metadata,
     signer_name: signerName,
     signer_role: signerRole,

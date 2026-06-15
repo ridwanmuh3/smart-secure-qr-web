@@ -3,7 +3,7 @@ import { Icon } from '@iconify/vue'
 
 const {
   fileName, fileSize, validFrom, validUntil,
-  selectedKeyId, metadata, issuerID, signerName, signerRole,
+  selectedKeyId, metadata, signerName, signerRole,
   organizationName, signerEmail, qrPosition, qrPage, qrSize,
   isGenerating, result, error, keys, isPDF,
   setFile, setTimePreset, loadKeys, generateQR, saveQR, savePDF, reset,
@@ -116,11 +116,6 @@ onMounted(() => loadKeys())
               <label class="block text-xs font-medium text-gray-600 mb-1.5">Position / Role</label>
               <input v-model="signerRole" type="text" maxlength="160" autocomplete="organization-title"
                 placeholder="e.g. Department Head"
-                class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1.5">Issuer ID</label>
-              <input v-model="issuerID" type="text" placeholder="Optional reference ID"
                 class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all duration-200" />
             </div>
             <div class="sm:col-span-2">
