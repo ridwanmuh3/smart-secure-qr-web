@@ -30,6 +30,32 @@ export function classifyDatabaseError(
     }
   }
 
+  if (
+    ['PGRST300', 'PGRST301', 'PGRST302'].includes(code) ||
+    detail.includes('invalid api key') ||
+    detail.includes('invalid jwt') ||
+    detail.includes('jwt expired') ||
+    detail.includes('wrong key type')
+  ) {
+    return {
+      statusCode: 503,
+      message:
+        `Supabase server credential is invalid for ${operation}. Configure a secret or service-role key.`,
+    }
+  }
+
+  if (
+    detail.includes('fetch failed') ||
+    detail.includes('failed to fetch') ||
+    detail.includes('network') ||
+    detail.includes('connection')
+  ) {
+    return {
+      statusCode: 503,
+      message: `Supabase is unreachable while trying to ${operation}.`,
+    }
+  }
+
   if (code === '23502' || detail.includes('not-null constraint')) {
     return {
       statusCode: 503,

@@ -176,6 +176,37 @@ describe("database: error classification", () => {
       },
     );
   });
+
+  it("reports invalid Supabase credential as service unavailable", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        {
+          code: "PGRST301",
+          message: "No suitable key or wrong key type",
+        },
+        "create document",
+      ),
+      {
+        statusCode: 503,
+        message:
+          "Supabase server credential is invalid for create document. Configure a secret or service-role key.",
+      },
+    );
+  });
+
+  it("reports Supabase network failures as service unavailable", () => {
+    assert.deepEqual(
+      classifyDatabaseError(
+        { message: "TypeError: fetch failed" },
+        "create document",
+      ),
+      {
+        statusCode: 503,
+        message:
+          "Supabase is unreachable while trying to create document.",
+      },
+    );
+  });
 });
 
 // ─── Signer profile ───

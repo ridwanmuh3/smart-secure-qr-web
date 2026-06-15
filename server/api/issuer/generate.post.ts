@@ -11,8 +11,29 @@ import { validateSignerProfile } from "#shared/utils/signer-profile";
 
 /** Handle issuer uploads by signing, time-locking, QR-embedding, and storing payloads. */
 export default defineEventHandler(async (event) => {
+  try {
+    return await generateDocument(event);
+  } catch (error: any) {
+    if (error?.statusCode) throw error;
+
+    console.error("Unexpected issuer generation error:", error);
+    return fail(
+      "Unexpected issuer failure. Check server log for exact cause.",
+      500,
+    );
+  }
+});
+
+/** Execute issuer pipeline while route wrapper handles unexpected exceptions. */
+async function generateDocument(event: any) {
   const maxUploadBytes = 20 * 1024 * 1024; // 20MB
-  const formData = await readMultipartFormData(event);
+  let formData;
+  try {
+    formData = await readMultipartFormData(event);
+  } catch (error) {
+    console.error("Multipart parsing failed:", error);
+    return fail("Invalid multipart request", 400);
+  }
   if (!formData) return fail("Multipart form data required");
 
   // Parse multipart fields into typed issuer inputs.
@@ -66,13 +87,19 @@ export default defineEventHandler(async (event) => {
 
   // Get key pair from Supabase
   const client = await getSupabaseClient(event);
-  const { data: keyRow, error: keyErr } = await client
-    .from("key_pairs")
-    .select("public_key, private_key, fingerprint")
-    .eq("id", keyPairId)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .is("revoked_at", null)
-    .single();
+  let keyResult;
+  try {
+    keyResult = await client
+      .from("key_pairs")
+      .select("public_key, private_key, fingerprint")
+      .eq("id", keyPairId)
+      .eq("owner_id", SHARED_WORKSPACE_ID)
+      .is("revoked_at", null)
+      .single();
+  } catch (error: any) {
+    return failDatabase(error, "load signing key");
+  }
+  const { data: keyRow, error: keyErr } = keyResult;
 
   if (keyErr) {
     if (keyErr.code === "PGRST116") return fail("Key pair not found", 404);
@@ -85,7 +112,13 @@ export default defineEventHandler(async (event) => {
   const baseUrl =
     process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin;
   const qrContent = `${baseUrl}/r/${secureId}`;
-  const qrBase64 = await generateQRBase64(qrContent);
+  let qrBase64: string;
+  try {
+    qrBase64 = await generateQRBase64(qrContent);
+  } catch (error) {
+    console.error("QR generation failed:", error);
+    return fail("Failed to generate QR image", 500);
+  }
 
   // Build the final document bytes first (for PDF this includes embedded QR + metadata).
   // The stored/signed hash must match what verifier uploads later.
@@ -166,26 +199,32 @@ export default defineEventHandler(async (event) => {
   }
 
   // 6. Store in Supabase
-  const { error: insertErr } = await client.from("qr_payloads").insert({
-    secure_id: secureId,
-    document_hash: documentHash,
-    file_name: fileName,
-    file_size: documentBytes.length,
-    encrypted_payload: encryptResult.ciphertext,
-    outer_signature: outerSig.toString("base64"),
-    timestamp,
-    key_pair_id: keyPairId,
-    public_key: keyRow.public_key,
-    public_key_fingerprint: keyRow.fingerprint,
-    owner_id: SHARED_WORKSPACE_ID,
-    metadata,
-    signer_name: signerName,
-    signer_role: signerRole,
-    organization_name: organizationName,
-    signer_email: signerEmail,
-    valid_from: validFromDate.toISOString(),
-    valid_until: validUntilDate.toISOString(),
-  });
+  let insertResult;
+  try {
+    insertResult = await client.from("qr_payloads").insert({
+      secure_id: secureId,
+      document_hash: documentHash,
+      file_name: fileName,
+      file_size: documentBytes.length,
+      encrypted_payload: encryptResult.ciphertext,
+      outer_signature: outerSig.toString("base64"),
+      timestamp,
+      key_pair_id: keyPairId,
+      public_key: keyRow.public_key,
+      public_key_fingerprint: keyRow.fingerprint,
+      owner_id: SHARED_WORKSPACE_ID,
+      metadata,
+      signer_name: signerName,
+      signer_role: signerRole,
+      organization_name: organizationName,
+      signer_email: signerEmail,
+      valid_from: validFromDate.toISOString(),
+      valid_until: validUntilDate.toISOString(),
+    });
+  } catch (error: any) {
+    return failDatabase(error, "create document");
+  }
+  const { error: insertErr } = insertResult;
 
   if (insertErr) return failDatabase(insertErr, "create document");
 
@@ -199,4 +238,4 @@ export default defineEventHandler(async (event) => {
     is_pdf: isPdf,
     public_key: keyRow.public_key,
   });
-});
+}
