@@ -1,4 +1,4 @@
-import type { KeyPairInfo } from '#shared/types'
+import type { ApiResponse, KeyPairInfo } from '#shared/types'
 
 /** Share key management state and API actions across key-related views. */
 export function useKeyManagement() {
@@ -10,7 +10,7 @@ export function useKeyManagement() {
   async function loadKeys() {
     isLoading.value = true
     try {
-      const res = await $fetch<{ success: boolean; data: KeyPairInfo[] }>('/api/keys')
+      const res = await $fetch<ApiResponse<KeyPairInfo[]>>('/api/keys')
       keys.value = res.data
     }
     catch (e: any) {

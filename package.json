@@ -7,7 +7,13 @@
     "build": "nuxt build",
     "preview": "nuxt preview",
     "generate": "nuxt generate",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "vue-tsc --noEmit",
+    "bench": "node --import tsx --expose-gc benchmarks/pipeline.ts",
+    "bench:crypto": "node --import tsx benchmarks/crypto-algos.ts"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.103",
@@ -27,9 +33,12 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@nuxt/test-utils": "^4.1.0",
     "@types/qrcode": "^1.5.5",
+    "@vitest/coverage-v8": "^4.1.10",
     "tsx": "^4.21.0",
     "typescript": "^5.8.3",
+    "vitest": "^4.1.10",
     "vue-tsc": "^2.2.8"
   }
 }

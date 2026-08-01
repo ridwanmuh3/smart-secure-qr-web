@@ -1,4 +1,4 @@
-import type { KeyPairInfo, GenerateResult } from "#shared/types";
+import type { ApiResponse, KeyPairInfo, GenerateResult } from "#shared/types";
 import {
   MAX_BINARY_UPLOAD_BYTES,
   MAX_BINARY_UPLOAD_LABEL,
@@ -86,9 +86,7 @@ export function useIssuer() {
   /** Load active keys and select default signing key when available. */
   async function loadKeys() {
     try {
-      const res = await $fetch<{ success: boolean; data: KeyPairInfo[] }>(
-        "/api/keys",
-      );
+      const res = await $fetch<ApiResponse<KeyPairInfo[]>>("/api/keys");
       const activeKeys = res.data.filter((k) => !k.revoked_at);
       keys.value = activeKeys;
       const defaultKey = activeKeys.find(
@@ -136,7 +134,7 @@ export function useIssuer() {
       formData.append("qr_page", qrPage.value.toString());
       formData.append("qr_size", qrSize.value.toString());
 
-      const res = await $fetch<{ success: boolean; data: GenerateResult }>(
+      const res = await $fetch<ApiResponse<GenerateResult>>(
         "/api/issuer/generate",
         {
           method: "POST",

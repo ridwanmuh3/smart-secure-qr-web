@@ -1,6 +1,6 @@
-import crypto from 'node:crypto'
-import { fingerprintScanSource, isValidUuid } from '~~/server/utils/security'
+import { isValidUuid } from '~~/server/utils/security'
 import { getSupabaseClient } from '~~/server/utils/supabase'
+import { issueScanToken } from '~~/server/services/scan-token'
 
 /** Handle scanned QR redirect and issue a one-time verification token. */
 export default defineEventHandler(async (event) => {
@@ -9,38 +9,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid ID' })
   }
 
-  const client = await getSupabaseClient(event)
-  const { data: payload } = await client
-    .from('qr_payloads')
-    .select('secure_id')
-    .eq('secure_id', id)
-    .maybeSingle()
+  const sourceIP = getClientIP(event)
+  const result = await issueScanToken(getSupabaseClient(), id, sourceIP)
 
-  if (!payload) {
+  if (!result.found) {
     return sendRedirect(event, `/verify/${id}`, 302)
   }
 
-  // Generate short-lived one-time token per scan attempt.
-  const rawToken = crypto.randomBytes(24).toString('base64url')
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex')
-  const ttlSeconds = Number(process.env.NUXT_VERIFY_TOKEN_TTL_SEC || 90)
-  const expiresAt = new Date(Date.now() + Math.max(ttlSeconds, 10) * 1000).toISOString()
-  const sourceIP = getClientIP(event)
-  const sourceFingerprint = fingerprintScanSource(id, sourceIP)
-
-  const { error: tokenError } = await client.from('verification_tokens').insert({
-    secure_id: id,
-    token_hash: tokenHash,
-    expires_at: expiresAt,
-    source_ip: '',
-    source_fingerprint: sourceFingerprint,
-  })
-  if (tokenError) {
-    throw createError({
-      statusCode: 500,
-      statusMessage: 'Failed to create verification token',
-    })
-  }
-
-  return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(rawToken)}`, 302)
+  return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(result.rawToken!)}`, 302)
 })

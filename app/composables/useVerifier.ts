@@ -1,4 +1,4 @@
-import type { VerificationResult } from "#shared/types";
+import type { ApiResponse, VerificationResult } from "#shared/types";
 import {
   MAX_BINARY_UPLOAD_BYTES,
   MAX_BINARY_UPLOAD_LABEL,
@@ -23,7 +23,7 @@ export function useVerifier() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await $fetch<{ success: boolean; data: VerificationResult }>(
+      const res = await $fetch<ApiResponse<VerificationResult>>(
         "/api/verifier/verify-document",
         {
           method: "POST",
@@ -51,7 +51,7 @@ export function useVerifier() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await $fetch<{ success: boolean; data: VerificationResult }>(
+      const res = await $fetch<ApiResponse<VerificationResult>>(
         "/api/verifier/verify-image",
         {
           method: "POST",

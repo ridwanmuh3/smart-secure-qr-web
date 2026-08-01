@@ -8,7 +8,29 @@ node_modules
 .env
 dist
 .DS_Store
-tests/dataset
+.nuxtrc
+benchmarks/dataset
 supabase/*
 !supabase/migrations/
 !supabase/migrations/*.sql
+
+# Test output
+coverage
+.vitest
+
+# AI assistant / agent state — kept out of a repo that has already leaked
+# local CLI state once (supabase/.temp). Drop the CLAUDE.md/AGENTS.md lines
+# if this project later wants to commit shared assistant instructions.
+.claude/
+.claude/settings.local.json
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.cursor/
+.cursorrules
+.cursorignore
+.aider*
+.windsurfrules
+.github/copilot-instructions.md
+.gemini/
+.codex/

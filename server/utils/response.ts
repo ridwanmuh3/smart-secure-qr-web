@@ -1,4 +1,4 @@
-import type { H3Event } from 'h3'
+import { createError, getHeader, type H3Event } from 'h3'
 
 /** Wrap successful API payloads in the common response shape. */
 export function ok<T>(data: T) {

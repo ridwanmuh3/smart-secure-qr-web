@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createError } from "h3";
 
 let serviceClient: SupabaseClient | null = null;
 
@@ -26,7 +27,7 @@ export function resolveSupabaseConfig(env: SupabaseEnvironment = process.env) {
 }
 
 /** Return server-only Supabase client with RLS bypass. */
-export function getSupabaseClient(_event?: unknown) {
+export function getSupabaseClient() {
   if (serviceClient) return serviceClient;
 
   const { url, serviceKey } = resolveSupabaseConfig();
@@ -45,4 +46,9 @@ export function getSupabaseClient(_event?: unknown) {
     },
   });
   return serviceClient;
+}
+
+/** Clear the cached client so the next getSupabaseClient() call rebuilds it (tests only). */
+export function resetSupabaseClient() {
+  serviceClient = null;
 }

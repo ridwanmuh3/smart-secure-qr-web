@@ -64,7 +64,7 @@
     <div v-if="result.cloning_suspected"
       class="p-3.5 bg-orange-50 border border-orange-300 rounded-xl text-sm text-orange-800 font-medium">
       <Icon icon="lucide:copy-check" class="inline w-4 h-4 mr-1" />
-      Clone risk {{ result.clone_risk_level || 'medium' }} — score {{ result.clone_risk_score ?? 0 }}/100 from {{ result.unique_source_count ?? result.unique_ip_count }} unique sources.
+      Clone risk {{ result.clone_risk_level || 'medium' }} — score {{ result.clone_risk_score ?? 0 }}/100 from {{ result.unique_source_count }} unique sources.
     </div>
 
     <!-- High scan count warning (non-cloning) -->
@@ -122,8 +122,8 @@
           class="text-gray-700 text-right whitespace-pre-wrap">{{ result.metadata }}</span></div>
       <div class="flex justify-between"><span class="text-gray-500">Total Scans</span><span class="text-gray-700">{{
         result.scan_count }}</span></div>
-      <div v-if="result.unique_ip_count" class="flex justify-between"><span class="text-gray-500">Unique Sources</span><span
-          :class="result.cloning_suspected ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.unique_ip_count }}</span></div>
+      <div v-if="result.unique_source_count" class="flex justify-between"><span class="text-gray-500">Unique Sources</span><span
+          :class="result.cloning_suspected ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.unique_source_count }}</span></div>
       <div v-if="result.clone_risk_level" class="flex justify-between"><span class="text-gray-500">Clone Risk</span><span
           :class="result.clone_risk_level === 'high' ? 'text-orange-600 font-medium' : 'text-gray-700'">{{ result.clone_risk_level }} ({{ result.clone_risk_score }}/100)</span></div>
     </div>

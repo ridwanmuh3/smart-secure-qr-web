@@ -21,43 +21,45 @@ The system employs a dual-signature architecture (inner + outer ECDSA P-256 sign
 - **[jsqr](https://github.com/cozmo/jsQR)** — Server-side QR decoding from uploaded images
 - **[sharp](https://sharp.pixelplumbing.com/)** — High-performance image processing for QR reading
 - **[pdf-lib](https://pdf-lib.js.org/)** — PDF manipulation for QR embedding
+- **[Vitest](https://vitest.dev/)** — Test runner and coverage (`@vitest/coverage-v8`), via `@nuxt/test-utils`
 
-## Prerequisites
+## Quickstart
 
-- **Node.js** >= 20.19
-- A **Supabase** project (free tier works)
-
-## Installation
+Prerequisites: **Node.js >= 20.19** and a **Supabase** project (free tier works).
 
 ```bash
-# Clone the repository
 git clone https://github.com/<your-org>/smart-secure-qr-code.git
 cd smart-secure-qr-code
-
-# Install dependencies
 npm install
+cp .env.example .env   # then fill in SUPABASE_URL / SUPABASE_SECRET_KEY, see below
+npm run dev            # http://localhost:3000
 ```
+
+Before first use, apply the database migrations — see [Database Setup](#database-setup).
 
 ## Configuration
 
-Create a `.env` file in the project root (see `.env.example`):
+Environment variables, read from `.env` in development (see `.env.example`):
 
-```env
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SECRET_KEY=sb_secret_your-secret-key
-NUXT_PUBLIC_BASE_URL=http://localhost:3000
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `SUPABASE_URL` | Yes | — | Supabase project URL. Also accepted: `NUXT_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_URL`. |
+| `SUPABASE_SECRET_KEY` | Yes\* | — | Server-only Supabase key with RLS bypass (service-role). Precedence when multiple are set: `SUPABASE_SECRET_KEY` → `SUPABASE_SERVICE_ROLE_KEY` → `SUPABASE_SERVICE_KEY` → `NUXT_SUPABASE_SECRET_KEY` → `NUXT_SUPABASE_SERVICE_KEY` → `NUXT_SUPABASE_SERVICE_ROLE_KEY`. |
+| `NUXT_PUBLIC_BASE_URL` | Recommended | request origin | Base URL embedded in issued QR codes (`{base}/r/:id`). Without it, the origin of the incoming request is used, which is unreliable behind some proxies/CDNs. |
+| `NUXT_TRUSTED_PROXY` | No | `false` | Set `true` only behind a trusted reverse proxy (Caddy/nginx) that sets `X-Forwarded-For`/`X-Real-IP`. Controls how client IPs are read before scan-source fingerprinting — see `server/utils/response.ts`. |
+| `NUXT_VERIFY_TOKEN_TTL_SEC` | No | `90` | Lifetime (seconds, floor 10) of the one-time verification token issued by `/r/:id`. |
+| `NUXT_SCAN_FINGERPRINT_SECRET` | Recommended | falls back to the Supabase secret key, then a hardcoded dev value | HMAC key used to fingerprint scan sources without storing raw IPs. Set your own in production — the fallback chain exists so the app still runs without it, not because the fallback is a good idea. |
+| `NUXT_APP_BASE_URL` | No | `/` | Nuxt app base path, for deployments under a subpath. |
 
-# Optional: one-time token TTL in seconds (default: 90)
-NUXT_VERIFY_TOKEN_TTL_SEC=90
+\* One of the service-key variables in the precedence chain above must be set.
 
-# Optional but recommended: stable HMAC key for scan-source fingerprints
-NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
-```
+`SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SERVICE_KEY` remain supported for legacy deployments. Keep all server key variables server-only — never expose them to the client.
 
-`SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SERVICE_KEY` remain supported for
-legacy deployments. Keep all server key variables server-only.
+### Upload size limit
 
-### Database Setup
+`shared/constants/upload.ts` caps issuer/verifier uploads at **4 MB**, enforced both client-side (`app/composables/useIssuer.ts`, `useVerifier.ts`) and server-side (each multipart route). This exists because of the Netlify deployment ceiling — see [Netlify](#netlify) — not a Supabase or Nitro limit.
+
+## Database Setup
 
 Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor**:
 
@@ -73,62 +75,11 @@ Run all migration SQL files **in order** in your Supabase Dashboard **SQL Editor
    - [`supabase/migrations/008_add_signer_profile_metadata.sql`](supabase/migrations/008_add_signer_profile_metadata.sql) — adds structured signer name, role, institution/company, and email metadata
    - [`supabase/migrations/009_remove_revoked_managed_keys.sql`](supabase/migrations/009_remove_revoked_managed_keys.sql) — allows permanent removal of revoked managed keys while retaining QR payload key snapshots
 
-For error `Could not find the 'public_key' column of 'qr_payloads' in the
-schema cache`, run migration `007` in Supabase SQL Editor, then retry document
-creation.
-
-## Development
-
-```bash
-npm run dev
-```
-
-The app will be available at `http://localhost:3000`.
-
-## Production
-
-```bash
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-```
-
-For deployment options, refer to the [Nuxt deployment documentation](https://nuxt.com/docs/getting-started/deployment).
-
-### Netlify
-
-`netlify.toml` deploys Nuxt with Nitro's Netlify server preset. Keep these
-settings when importing the repository:
-
-- Build command: `npm run build`
-- Publish directory: `dist`
-- Do not use `npm run generate`; static output does not deploy `server/api`
-
-Add these variables in **Netlify > Project configuration > Environment
-variables**. Local `.env` files are ignored by Git and are not uploaded:
-
-```env
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SECRET_KEY=sb_secret_your-secret-key
-NUXT_PUBLIC_BASE_URL=https://your-site.netlify.app
-NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
-NUXT_TRUSTED_PROXY=true
-```
-
-After changing variables, trigger a new deploy. Netlify buffered Functions have
-a 6 MB request/response limit and binary requests are base64 encoded, reducing
-the effective upload limit to about 4.5 MB. This app uses a 4 MB limit so
-issuer and verifier uploads fail in the browser before Netlify drops them.
+Expired verification tokens are not deleted during scan requests. Run `select public.cleanup_expired_verification_tokens();` from a scheduled Supabase maintenance job to compact old token rows.
 
 ## Architecture
 
-### Implementation Changes
-
-Recent implementation scope is focused on practical clone-risk detection built into the existing verifier path.
-
-Detailed feature documentation: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](README_CONTEXT_AWARE_SLIDING_WINDOW.md).
+Recent implementation scope is focused on practical clone-risk detection built into the existing verifier path. Detailed feature documentation: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](README_CONTEXT_AWARE_SLIDING_WINDOW.md).
 
 | Area | Change | System impact |
 | ---- | ------ | ------------- |
@@ -138,6 +89,15 @@ Detailed feature documentation: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](READM
 | Aggregate scan state | `qr_scan_sources` and `qr_scan_stats` store per-QR source context and rolling risk state. | Verification avoids reading all historical scan rows on each scan. |
 | Key snapshot | Issued payloads store public key snapshots and fingerprints. | Existing documents remain verifiable after key rotation or revocation. |
 | Upload isolation | PDF/image upload verification can skip scan logging. | Document re-verification does not inflate physical QR scan metrics. |
+
+Server code is split into two layers: **`server/api/**` / `server/routes/**`** are thin HTTP adapters — they parse the request, validate input shape, call one function in `server/services/`, and map the result to a response. **`server/services/`** holds the actual business logic (issuing, verifying, key management, scan tokens) as plain functions that take a Supabase client as their first argument, so they can be unit-tested against a fake client instead of a real database — see [Testing & Coverage](#testing--coverage).
+
+| Service | File | Responsibility |
+| --- | --- | --- |
+| Issuer | `server/services/issuer.ts` | Sign, time-lock, QR-embed, and store an issuer document. |
+| Verification | `server/services/verification.ts` | Replay, clone-risk, time-window, signature, and hash checks. |
+| Keys | `server/services/keys.ts` | Create/import/rotate/revoke/export the shared signing key. |
+| Scan token | `server/services/scan-token.ts` | Issue the one-time token behind `/r/:id`. |
 
 ### System Overview
 
@@ -173,6 +133,8 @@ flowchart TD
 3. **Time-Lock Encryption** — Drand tlock encrypts the inner payload (UUID + hash + signature + filename), unlockable only after `valid_from` time
 4. **Outer Signature** — ECDSA P-256 signature over (timestamp + encrypted payload)
 5. **QR Generation** — Dynamic QR code pointing to `/r/:id` redirect endpoint; for PDFs the QR is embedded directly into the document with the `secure_id` stored in PDF metadata
+
+`server/utils/crypto.ts`'s `sign`/`verify` are deliberately synchronous (not `Promise`-returning) — a `Promise` object is always truthy, so an unawaited `if (!verify(...))` would always evaluate to `false` and silently accept every signature, forged or not. See the regression test in `tests/unit/crypto.spec.ts`.
 
 ### Verification Flow
 
@@ -222,17 +184,17 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
 11. Time delta is computed from `now - last_scanned_at`.
 12. Sliding window decay is applied with 24-hour half-life, so old suspicious scans lose weight.
 13. Event score is added:
-   - new source: `+45`
-   - known source: `+5`
-   - delta `<30s`: `+25`
-   - delta `<5m`: `+15`
-   - delta `<1h`: `+5`
-   - `scan_count >= 5` and delta `<5m`: `+10`
+    - new source: `+45`
+    - known source: `+5`
+    - delta `<30s`: `+25`
+    - delta `<5m`: `+15`
+    - delta `<1h`: `+5`
+    - `scan_count >= 5` and delta `<5m`: `+10`
 14. New score is capped to `0..100`.
 15. Risk level is derived:
-   - `0-34`: `low`
-   - `35-69`: `medium`
-   - `70-100`: `high`
+    - `0-34`: `low`
+    - `35-69`: `medium`
+    - `70-100`: `high`
 16. Verification response includes `clone_risk_score`, `clone_risk_level`, `scan_count`, and `unique_source_count`.
 17. If cryptographic verification passes and risk level is `high`, final status becomes `cloned`; otherwise crypto result remains primary.
 
@@ -280,41 +242,66 @@ Clone scoring is a behavioral signal. It does not replace cryptographic verifica
 | `qr_scan_stats`       | Aggregate scan count, unique source count, and time-decayed clone risk |
 | `verification_tokens` | Short-lived one-time tokens for replay attack prevention             |
 
-Expired verification tokens are not deleted during scan requests. Run
-`select public.cleanup_expired_verification_tokens();` from a scheduled
-Supabase maintenance job to compact old token rows.
+## API Reference
 
-## Testing
+All `/api/*` responses share the shape `{ success: boolean, data: T }` (see `shared/types/index.ts`'s `ApiResponse<T>`); errors are standard HTTP error responses with `statusCode` and `statusMessage`.
 
-Tests use Node's built-in test runner with TypeScript via `tsx`.
+| Method | Path | Body / Params | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/issuer/generate` | multipart: `file`, `key_pair_id`, `valid_from`, `valid_until`, `metadata`, `signer_name`, `signer_role`, `organization_name`, `signer_email`, `qr_position`, `qr_page`, `qr_size` | Signs, time-locks, QR-embeds, and stores the document. Returns `secure_id`, `qr_code_base64`, `signed_pdf_base64` (PDF only), `document_hash`. |
+| `GET` | `/api/keys` | — | Lists shared-workspace keys (metadata only, no private key bytes). |
+| `POST` | `/api/keys` | `{ name }` | Generates a new P-256 key pair; rotates out (revokes) the previous active key. |
+| `POST` | `/api/keys/import` | multipart: `name`, `type` (`public`\|`private`), `file` (PEM) | Imports a PEM key; rotates out the previous active key. |
+| `DELETE` | `/api/keys/:id` | query `?permanent=true` optional | No query: revoke an active key. `?permanent=true`: permanently delete an already-revoked key. |
+| `PUT` | `/api/keys/:id/default` | — | Marks one active key as the default for issuing. |
+| `GET` | `/api/keys/:id/export/public` | — | Downloads the public key as PEM. |
+| `GET` | `/api/keys/:id/export/private` | — | Downloads the private key as PEM (404 if none stored). |
+| `POST` | `/api/verifier/verify` | `{ secure_id, token }` (accepts a bare UUID, `/r/:id`, `/verify/:id`, or a full URL) | One-time-token URL/camera-scan verification path. |
+| `POST` | `/api/verifier/verify-document` | multipart: `file` (PDF) | Extracts `secure_id` from PDF metadata, verifies uploaded-hash vs. signed hash. No token, no scan-log write. |
+| `POST` | `/api/verifier/verify-image` | multipart: `file` (PNG/JPEG) | Decodes the QR from the image, verifies. No token, no scan-log write. |
+| `GET` | `/api/verifier/scan-logs/:id` | — | Lists scan log rows for a document (workspace-scoped). |
+| `GET` | `/r/:id` | — | Not a JSON API — issues a one-time token and redirects to `/verify/:id?token=...`. |
 
-- [`tests/unit.test.ts`](tests/unit.test.ts) — Unit tests for crypto primitives (SHA3-256, ECDSA sign/verify, PEM roundtrip), QR generate/decode, PDF embed/extract, security validators (UUID / token / safe redirect / scan source fingerprint). The Drand tlock roundtrip is network-gated and skipped by default.
-- [`tests/integration.test.ts`](tests/integration.test.ts) — End-to-end issuer → verifier pipeline (authentic roundtrip, tamper detection, time-window enforcement, replay + cloning guards, wrong-key rejection). Uses an in-memory store and a deterministic local tlock simulator so results isolate to pipeline logic. Includes a stability-hardened PDF size-monotone timing block.
-- [`tests/benchmark-metrics.ts`](tests/benchmark-metrics.ts) — Cross-file performance benchmark (hash, sign, verify, QR gen/decode, PDF embed, tlock encrypt/decrypt, full pipeline). Warmup + cold-start discard + median reporting for stability.
-- [`tests/benchmark.ts`](tests/benchmark.ts) — Standalone crypto comparison benchmark (RSA-2048 vs ECDSA-P256 vs Ed25519) on 1 MB input.
+All verification paths return one `VerificationResult.status`: `authentic`, `tampered`, `not_yet_valid`, `expired`, `replay_blocked`, `cloned`, or `error`.
+
+## Testing & Coverage
+
+Tests run under [Vitest](https://vitest.dev/) via `@nuxt/test-utils`, split by what they exercise and what they fake:
+
+- **`tests/unit/*.spec.ts`** — pure functions: crypto primitives, QR generate/decode, PDF embed/extract, security validators, database error classification, the `tlock.ts` wrapper (with `tlock-js` itself mocked, so no network). No Supabase, no HTTP.
+- **`tests/integration/*.spec.ts`** — the real business logic in `server/services/*.ts`, called directly against **`tests/fakes/supabase.ts`** (an in-memory Supabase-shaped client covering the `.from().select().eq()...` chain the codebase actually uses) and **`tests/fakes/tlock.ts`** (a deterministic local time-lock: encrypt wraps `{unlockAtMs, data}`, decrypt throws until the clock passes it). This is where the issuer → verifier pipeline is proven end-to-end: authentic roundtrip, tamper detection (including a direct regression test for the async-verify bug described above), replay/clone guards, key rotation, and error paths — all offline and fast.
+- **`tests/http/*.spec.ts`** — a real Nitro server via `@nuxt/test-utils`'s `setup({ server: true })`, hit with real `$fetch` calls. Scoped to request validation that runs *before* any Supabase call (malformed UUIDs, oversized uploads, bad date ranges), since that server runs in a separate process that the fakes above can't reach — deeper, DB-dependent behavior is covered by the integration suite instead.
 
 ```bash
-# Run unit tests
-npx tsx --test tests/unit.test.ts
+npm test                          # run everything once
+npm run test:watch                # watch mode
+npm run test:coverage             # with coverage report + thresholds
 
-# Run integration tests
-npx tsx --test tests/integration.test.ts
-
-# Enable the online tlock roundtrip test (hits the Drand network)
-TLOCK_ONLINE=1 npx tsx --test tests/unit.test.ts
-
-# Run the cross-file benchmark (uses files in tests/dataset/)
-node --import tsx --expose-gc tests/benchmark-metrics.ts --n=100
-
-# Run the crypto algorithm comparison benchmark
-node --import tsx tests/benchmark.ts
+# Enable the network-gated Drand roundtrip test (~35s, hits the real chain)
+TLOCK_ONLINE=1 npm test -- tests/unit/tlock.spec.ts
 ```
+
+Coverage (`vitest.config.ts`) is scoped to `server/**` and `shared/**` — the business logic — with a floor of 80% lines/statements/functions and 70% branches. `server/api/**` and `server/routes/**` are excluded from the *count* (not from testing): they're thin adapters now that logic lives in `server/services/`, and the `tests/http/*.spec.ts` suite that exercises them runs in a separate process that this repo's coverage instrumentation can't observe.
 
 ## Performance Benchmark
 
+Benchmarks live in `benchmarks/` (not `tests/`) since they measure timing, not correctness, and shouldn't run as part of `npm test`.
+
+```bash
+npm run bench           # cross-file pipeline benchmark, needs benchmarks/dataset/ (gitignored, see below)
+npm run bench:crypto    # RSA-2048 vs ECDSA-P256 vs Ed25519 comparison, no dataset needed
+```
+
+`benchmarks/dataset/` (10–100 MB PDFs) is gitignored. Regenerate it with the Go generator in `benchmarks/scripts/main.go`:
+
+```bash
+cd benchmarks/scripts
+go run main.go
+```
+
 ### Cross-File Benchmark
 
-Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol: 5 full-pipeline warmup passes per size, then 10 clean measured iterations (no discard), file order shuffled per iteration, median reported.
+Median metrics across the PDF dataset in `benchmarks/dataset/`. Measurement protocol: 5 full-pipeline warmup passes per size, then 10 clean measured iterations (no discard), file order shuffled per iteration, median reported.
 
 | Filename       | QR Generation | Signature Time | Verification Time | Encryption Overhead | Peak Memory |
 | -------------- | ------------: | -------------: | ----------------: | ------------------: | ----------: |
@@ -345,13 +332,62 @@ Median metrics across the PDF dataset in `tests/dataset/`. Measurement protocol:
 > - Verification time shows a mild upward trend (0.52 → 0.64 ms) that is _not_ crypto cost — it's the QR re-read pass on the uploaded PDF bytes (jsQR decode scales with raster size), plus a larger hash input for the tamper check. The ECDSA verify itself remains flat.
 > - Encryption overhead can swing ±10–20 ms between runs depending on Drand network latency; the reported median smooths this but does not eliminate it.
 
+## Deployment
+
+### Docker / Caddy / Task
+
+`docker-compose.yml` runs the Nuxt/Nitro app behind Caddy (automatic HTTPS, security headers, HTTP/3). `Taskfile.yml` wraps common operations — run `task --list` for the full set, or see a few:
+
+```bash
+task dev              # npm run dev
+task up:fresh         # rebuild image, start all services, wait for healthy
+task logs:app         # tail nuxt-app logs
+task env:check        # verify required env vars are set before deploying
+task down             # stop and remove containers
+```
+
+Set `DOMAIN`, `SUPABASE_URL`, and a Supabase secret key in your shell/`.env` before `task up`; `Caddyfile` reads `DOMAIN` and forwards `X-Forwarded-For`/`X-Real-IP`/`X-Forwarded-Proto` to the app, which is why `NUXT_TRUSTED_PROXY=true` is set in `docker-compose.yml`'s app environment — the app only trusts those headers when it knows it's sitting behind this proxy.
+
+### Netlify
+
+`netlify.toml` deploys Nuxt with Nitro's Netlify server preset. Keep these settings when importing the repository:
+
+- Build command: `npm run build`
+- Publish directory: `dist`
+- Do not use `npm run generate`; static output does not deploy `server/api`
+
+Add these variables in **Netlify > Project configuration > Environment variables**. Local `.env` files are ignored by Git and are not uploaded:
+
+```env
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_your-secret-key
+NUXT_PUBLIC_BASE_URL=https://your-site.netlify.app
+NUXT_SCAN_FINGERPRINT_SECRET=change-this-long-random-secret
+NUXT_TRUSTED_PROXY=true
+```
+
+After changing variables, trigger a new deploy. Netlify buffered Functions have a 6 MB request/response limit and binary requests are base64 encoded, reducing the effective upload limit to about 4.5 MB. This app uses a 4 MB limit (see [Upload size limit](#upload-size-limit)) so issuer and verifier uploads fail in the browser before Netlify drops them.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `503` "Database schema is outdated for ... Apply Supabase migrations 001-009 in order." | A migration hasn't been applied, or was applied out of order. | Run the missing migration(s) from [Database Setup](#database-setup) in order, then retry. |
+| `503` "Supabase server credential is invalid ... Configure a secret or service-role key." | The wrong kind of Supabase key is set (e.g. the anon/public key) or it's malformed/expired. | Set `SUPABASE_SECRET_KEY` to a service-role key from Supabase Dashboard → Settings → API. |
+| `503` "Supabase server credential lacks service-role access ..." | The key doesn't have RLS-bypass privileges. | Confirm you're using the service-role key, not the anon key. |
+| `503` "Missing SUPABASE_URL or SUPABASE_SECRET_KEY/SUPABASE_SERVICE_ROLE_KEY" | Neither env var is set at all. | Set both `SUPABASE_URL` and one service-key variable — see [Configuration](#configuration). |
+| `503` "Time-lock service is unavailable. Try again shortly." | The Drand network (`api.drand.sh`) is unreachable from the server. | Check outbound network access from the deployment; retry — this is a live network dependency, not app state. |
+| `422` "Failed to embed QR into PDF" | The uploaded ".pdf" file isn't a well-formed PDF `pdf-lib` can parse. | Re-export/repair the PDF and re-upload. |
+| Verifier returns `not_yet_valid` right after issuing | The signed `valid_from` time hasn't passed yet, or (rarer) the Drand round for that time hasn't propagated. | Wait until `valid_from`, plus a few seconds of network buffer. |
+| Verifier returns `replay_blocked` on a link that "should" work | The one-time token was already consumed, expired (`NUXT_VERIFY_TOKEN_TTL_SEC`, default 90s), or missing/malformed. | Rescan the QR / revisit `/r/:id` to get a fresh token — tokens are single-use by design. |
+
 ## Research Roadmap
 
 Research roadmap dan ide riset dipisahkan ke [`RESEARCH.md`](RESEARCH.md) agar README utama tetap fokus pada setup, arsitektur, testing, dan benchmark.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the MIT License:
 
 ```
 MIT License

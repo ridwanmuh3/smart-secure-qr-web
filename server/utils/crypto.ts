@@ -85,20 +85,21 @@ export async function generateKeyPair(): Promise<KeyPair> {
 
 // ─── ECDSA P-256 Signing (SHA-256) ───
 
-/** Sign bytes with ECDSA P-256 using the stored private key. */
-export async function sign(
-  privateKeyB64: string,
-  data: Buffer,
-): Promise<Buffer> {
+/**
+ * Sign bytes with ECDSA P-256 using the stored private key.
+ * Synchronous by design: a Promise is always truthy, so an unawaited
+ * `!sign(...)`/`!verify(...)` boolean check would silently pass.
+ */
+export function sign(privateKeyB64: string, data: Buffer): Buffer {
   return crypto.sign("sha256", data, _getPrivKey(privateKeyB64));
 }
 
 /** Verify ECDSA P-256 signature bytes against the stored public key. */
-export async function verify(
+export function verify(
   publicKeyB64: string,
   data: Buffer,
   signature: Buffer,
-): Promise<boolean> {
+): boolean {
   return crypto.verify("sha256", data, _getPubKey(publicKeyB64), signature);
 }
 

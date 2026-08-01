@@ -1,3 +1,5 @@
+import { fail } from './response'
+
 interface DatabaseError {
   code?: string
   message?: string

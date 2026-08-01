@@ -759,7 +759,7 @@ async function main() {
       );
     }
 
-    // 13. Full Verification — matches server/api/verifier/verify.post.ts
+    // 13. Full Verification — matches server/services/verification.ts
     if (!skipFull && pe) {
       results.push(
         await benchmark("**Full Verification**", n, async () => {

@@ -1,3 +1,4 @@
+import type { ScanLog } from '#shared/types'
 import { getSupabaseClient } from '~~/server/utils/supabase'
 import { SHARED_WORKSPACE_ID } from '~~/server/utils/workspace'
 
@@ -6,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Secure ID required')
 
-  const client = await getSupabaseClient(event)
+  const client = getSupabaseClient()
   const { data: payload } = await client
     .from('qr_payloads')
     .select('secure_id')
@@ -24,5 +25,5 @@ export default defineEventHandler(async (event) => {
 
   if (error) return fail(error.message)
 
-  return ok(data)
+  return ok(data as ScanLog[])
 })
