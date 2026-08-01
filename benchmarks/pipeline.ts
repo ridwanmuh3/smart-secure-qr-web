@@ -115,7 +115,7 @@ async function runPipeline(
   const sigMs = performance.now() - t1;
   mark();
 
-  // DECRYPT — real drand beacon fetch + IBE decrypt.
+  // DECRYPT, real drand beacon fetch + IBE decrypt.
   // First call per round fetches beacon from network; subsequent calls hit
   // HttpCachingChain cache, measuring pure IBE decrypt latency.
   const t2 = performance.now();
@@ -156,7 +156,7 @@ async function main() {
   console.log("\n🚀 START BENCHMARK\n");
 
   // PRE-ENCRYPT PHASE
-  // Single shared unlockTime — all files encrypted to same round.
+  // Single shared unlockTime, all files encrypted to same round.
   // Wait once for all ciphertexts to become decryptable.
   const unlockTime = new Date(Date.now() + TLOCK_TTL_MS);
   const preEncData = new Map<

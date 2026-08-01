@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Minimal in-memory stand-in for the Supabase JS client, covering exactly
  * the query-builder surface the server code uses (.from/.select/.eq/.is/
  * .not/.gt/.order/.insert/.update/.delete/.single/.maybeSingle, plus .rpc).
- * Not a PostgREST reimplementation — just enough to exercise real service
+ * Not a PostgREST reimplementation, just enough to exercise real service
  * logic against realistic row shapes without a network dependency.
  */
 
@@ -77,7 +77,7 @@ export class FakeSupabaseDB {
     if (handler) return Promise.resolve(handler(params));
 
     if (name === "record_qr_scan") {
-      // Default: low-risk, incrementing scan counter — matches the shape
+      // Default: low-risk, incrementing scan counter, matches the shape
       // record_qr_scan() returns, without simulating the real decay math.
       const key = `record_qr_scan:${params.p_secure_id}`;
       const count = ((this as any)._counters ??= new Map()).get(key) ?? 0;

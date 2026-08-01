@@ -14,7 +14,7 @@ export default defineVitestConfig({
         ".nuxt/**",
         ".output/**",
         // Route handlers are thin HTTP adapters (parse input, call a
-        // server/services/* function, map the response) — the business
+        // server/services/* function, map the response), the business
         // logic they call lives in server/services/** and is covered
         // there. They ARE exercised by tests/http/*.spec.ts, but that
         // suite boots a real Nitro server via @nuxt/test-utils in a

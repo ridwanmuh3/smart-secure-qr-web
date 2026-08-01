@@ -93,7 +93,7 @@ describe("crypto: sign / verify", () => {
 
   // Regression test for a real bug: verify.post.ts checked
   // `if (!ecdsaVerify(pk, data, sig))` without awaiting. A Promise is
-  // always truthy, so `!Promise` was always false — every signature,
+  // always truthy, so `!Promise` was always false, every signature,
   // valid or forged, was accepted. sign/verify must be synchronous so
   // an unawaited boolean check still behaves correctly.
   it("sign/verify are synchronous (not Promises) so unawaited boolean checks are safe", async () => {

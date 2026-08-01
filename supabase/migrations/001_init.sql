@@ -1,5 +1,5 @@
 -- ============================================================
--- Smart Secure QR-Code — Supabase Migration
+-- Smart Secure QR-Code, Supabase Migration
 -- ============================================================
 
 -- Key pairs table

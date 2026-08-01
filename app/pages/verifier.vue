@@ -90,7 +90,7 @@
       {{ error }}
     </div>
 
-    <!-- Result — VerificationResult already renders its own cards, no outer wrapper needed -->
+    <!-- Result, VerificationResult already renders its own cards, no outer wrapper needed -->
     <VerifierVerificationResult
       v-if="verificationResult"
       :result="verificationResult"
@@ -174,7 +174,7 @@
           </div>
            -->
 
-          <!-- Camera tab — v-if ensures scanner mounts/unmounts with camera -->
+          <!-- Camera tab, v-if ensures scanner mounts/unmounts with camera -->
           <div v-if="isCameraActive">
             <VerifierQRScanner :key="scannerKey" @decoded="verifyFromData" />
           </div>

@@ -148,7 +148,7 @@ describe("verification service: error paths", () => {
     const row = db.rows("qr_payloads").find((r) => r.secure_id === secureId)!;
 
     // Re-encrypt the same inner payload with a fake tlock envelope whose
-    // unlock time is still in the future, independent of valid_from — this
+    // unlock time is still in the future, independent of valid_from, this
     // models clock skew / a not-yet-propagated Drand round rather than the
     // issuer's declared validity window.
     const { fakeTlockDecrypt } = await import("../fakes/tlock");

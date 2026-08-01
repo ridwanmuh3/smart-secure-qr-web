@@ -2,6 +2,8 @@ node_modules
 *.log*
 .nuxt
 .nitro
+.agents
+.impeccable
 .netlify
 .cache
 .output
@@ -18,7 +20,7 @@ supabase/*
 coverage
 .vitest
 
-# AI assistant / agent state — kept out of a repo that has already leaked
+# AI assistant / agent state, kept out of a repo that has already leaked
 # local CLI state once (supabase/.temp). Drop the CLAUDE.md/AGENTS.md lines
 # if this project later wants to commit shared assistant instructions.
 .claude/

@@ -5,7 +5,7 @@ import { FakeSupabaseDB } from "../fakes/supabase";
 import { generateKeyPair, sign } from "../../server/utils/crypto.js";
 
 // The issuer/verification services import tlockEncrypt/tlockDecrypt from
-// server/utils/tlock at module load — mock it before importing the
+// server/utils/tlock at module load, mock it before importing the
 // services so both pick up the deterministic local fake, not the real
 // Drand network client.
 vi.mock("~~/server/utils/tlock", async () => {
@@ -107,7 +107,7 @@ describe("issuer -> verifier pipeline", () => {
 
   // Regression test for the async-verify bug (server/utils/crypto.ts): sign/verify
   // were declared async, so `if (!ecdsaVerify(...))` in the route never awaited the
-  // Promise. A Promise is always truthy, so every signature — forged or not — passed.
+  // Promise. A Promise is always truthy, so every signature, forged or not, passed.
   it("tampered: forged outer signature is rejected", async () => {
     const { result } = await issueDocument();
     const secureId = result.data.secure_id;

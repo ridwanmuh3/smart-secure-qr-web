@@ -131,7 +131,7 @@ async function benchmark(
 ): Promise<BenchmarkResult> {
   process.stdout.write(`  Running: ${name}...\r`);
 
-  // Warmup — untimed, prime caches/JIT/network.
+  // Warmup, untimed, prime caches/JIT/network.
   for (let w = 0; w < WARMUP_ITERS; w++) {
     await fn();
   }
@@ -238,7 +238,7 @@ function computeMetrics(
   results: BenchmarkResult[],
   file: TestFile,
 ): { computed: ComputedMetric[]; summary: FileSummary } {
-  // Use median as primary statistic — robust to outliers, matches "consistent" ask.
+  // Use median as primary statistic, robust to outliers, matches "consistent" ask.
   const signInner = findResult(results, "Sign (inner)");
   const signOuter = findResult(results, "Sign (outer)");
   const verifyInner = findResult(results, "Verify (inner)");
@@ -584,7 +584,7 @@ async function main() {
 
   const allSummaries: FileSummary[] = [];
 
-  // Shared QR image buffer for decode benchmark — generated once.
+  // Shared QR image buffer for decode benchmark, generated once.
   const decodeTargetBuf = await generateQRBuffer(randomUUID());
 
   for (const f of files) {
@@ -610,7 +610,7 @@ async function main() {
       }),
     );
 
-    // 3. ECDSA P-256 Sign (inner) — sign document hash
+    // 3. ECDSA P-256 Sign (inner), sign document hash
     const hashHex = hashSHA3(f.data);
     const hashBytes = Buffer.from(hashHex, "hex");
 
@@ -620,7 +620,7 @@ async function main() {
       }),
     );
 
-    // 4. ECDSA P-256 Sign (outer) — sign timestamp + encrypted payload
+    // 4. ECDSA P-256 Sign (outer), sign timestamp + encrypted payload
     let outerDataForSign: Buffer;
     if (pe) {
       outerDataForSign = pe.outerData;
@@ -657,7 +657,7 @@ async function main() {
       }),
     );
 
-    // 7. QR Code Generation (base64 data URL — as used by client)
+    // 7. QR Code Generation (base64 data URL, as used by client)
     const qrContent = randomUUID();
 
     results.push(
@@ -666,14 +666,14 @@ async function main() {
       }),
     );
 
-    // 8. QR Code Decode (sharp + jsQR) — matches verify-image.post.ts path
+    // 8. QR Code Decode (sharp + jsQR), matches verify-image.post.ts path
     results.push(
       await benchmark("QR Code Decode", n, async () => {
         await readQRFromImage(decodeTargetBuf);
       }),
     );
 
-    // 9. PDF Embed QR (pdf-lib) — only for PDF inputs, matches issuer flow
+    // 9. PDF Embed QR (pdf-lib), only for PDF inputs, matches issuer flow
     if (isPdf) {
       const qrPng = await generateQRBuffer(qrContent);
       results.push(
@@ -712,7 +712,7 @@ async function main() {
       );
     }
 
-    // 12. Full QR Generation — matches server/api/issuer/generate.post.ts
+    // 12. Full QR Generation, matches server/api/issuer/generate.post.ts
     if (!skipFull) {
       const qrPngForFull = isPdf ? await generateQRBuffer(qrContent) : null;
 
@@ -759,7 +759,7 @@ async function main() {
       );
     }
 
-    // 13. Full Verification — matches server/services/verification.ts
+    // 13. Full Verification, matches server/services/verification.ts
     if (!skipFull && pe) {
       results.push(
         await benchmark("**Full Verification**", n, async () => {

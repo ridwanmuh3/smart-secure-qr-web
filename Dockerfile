@@ -28,7 +28,7 @@ RUN apk add --no-cache dumb-init libc6-compat \
 
 WORKDIR /app
 
-# Nuxt 3 output is self-contained — only copy .output
+# Nuxt 3 output is self-contained, only copy .output
 COPY --from=builder --chown=nuxt:nodejs /app/.output ./
 
 USER nuxt

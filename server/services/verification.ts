@@ -14,7 +14,7 @@ export interface VerifySecureIdOptions {
   expectedDocumentHash?: string;
   token?: string;
   requireToken?: boolean;
-  /** Set true for document/image uploads — do not write a scan_log row. */
+  /** Set true for document/image uploads, do not write a scan_log row. */
   skipScanLog?: boolean;
 }
 
@@ -198,7 +198,7 @@ export async function verifySecureId(
     return ok<VerificationResult>({
       status: "tampered",
       message:
-        "Document hash mismatch — uploaded file does not match the signed original",
+        "Document hash mismatch, uploaded file does not match the signed original",
       ...baseInfo,
     });
   }
@@ -207,7 +207,7 @@ export async function verifySecureId(
   if (now < validFrom) {
     return ok<VerificationResult>({
       status: "not_yet_valid",
-      message: "Early access denied — document is not yet valid",
+      message: "Early access denied, document is not yet valid",
       ...baseInfo,
     });
   }
@@ -215,7 +215,7 @@ export async function verifySecureId(
   if (now > validUntil) {
     return ok<VerificationResult>({
       status: "expired",
-      message: "Access rejected — document validity has expired",
+      message: "Access rejected, document validity has expired",
       ...baseInfo,
     });
   }
@@ -230,7 +230,7 @@ export async function verifySecureId(
   if (!ecdsaVerify(publicKeyB64, outerData, outerSig)) {
     return ok<VerificationResult>({
       status: "tampered",
-      message: "Outer signature is invalid — document may have been modified",
+      message: "Outer signature is invalid, document may have been modified",
     });
   }
 
@@ -242,7 +242,7 @@ export async function verifySecureId(
     return ok<VerificationResult>({
       status: "not_yet_valid",
       message:
-        "Document cannot be verified yet — time-lock key has not been released",
+        "Document cannot be verified yet, time-lock key has not been released",
       ...baseInfo,
     });
   }
@@ -251,7 +251,7 @@ export async function verifySecureId(
   if (decrypted.length < 50) {
     return ok<VerificationResult>({
       status: "tampered",
-      message: "Inner payload is too short — data may be corrupted",
+      message: "Inner payload is too short, data may be corrupted",
     });
   }
 
@@ -263,7 +263,7 @@ export async function verifySecureId(
   if (!ecdsaVerify(publicKeyB64, innerHash, innerSig)) {
     return ok<VerificationResult>({
       status: "tampered",
-      message: "Inner signature is invalid — document may have been modified",
+      message: "Inner signature is invalid, document may have been modified",
     });
   }
 
@@ -271,14 +271,14 @@ export async function verifySecureId(
   if (innerHash.toString("hex") !== payload.document_hash) {
     return ok<VerificationResult>({
       status: "tampered",
-      message: "Document hash mismatch — document content has been altered",
+      message: "Document hash mismatch, document content has been altered",
     });
   }
 
   if (cloneRiskLevel === "high") {
     return ok<VerificationResult>({
       status: "cloned",
-      message: `QR code accepted but clone risk is high — score ${cloneRiskScore}/100 from ${uniqueSourceCount} unique sources.`,
+      message: `QR code accepted but clone risk is high, score ${cloneRiskScore}/100 from ${uniqueSourceCount} unique sources.`,
       ...baseInfo,
     });
   }

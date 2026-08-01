@@ -14,7 +14,7 @@ export function isValidUuid(value: string): boolean {
 /**
  * Extract a secure_id UUID from a raw string, a /verify/:id or /r/:id path,
  * or a full URL containing one of those paths. Returns the input unchanged
- * when no UUID pattern is found — callers should validate with isValidUuid.
+ * when no UUID pattern is found, callers should validate with isValidUuid.
  */
 export function parseSecureId(input: string): string {
   const urlMatch = input.match(URL_SECURE_ID_REGEX)

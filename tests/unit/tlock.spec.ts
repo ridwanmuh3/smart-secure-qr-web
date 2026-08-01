@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { tlockEncrypt, tlockDecrypt } from "../../server/utils/tlock.js";
 
-// Hits the public Drand network. Skipped by default — enable with TLOCK_ONLINE=1.
+// Hits the public Drand network. Skipped by default, enable with TLOCK_ONLINE=1.
 // Encrypt/decrypt roundtrip takes ~35s (waits for round to pass).
 describe.skipIf(process.env.TLOCK_ONLINE !== "1")(
   "tlock: encrypt + decrypt roundtrip (network)",
