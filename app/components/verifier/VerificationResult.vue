@@ -1,6 +1,7 @@
 <script setup lang="ts">
-  import { Icon } from "@iconify/vue";
-  import type { VerificationResult } from "#shared/types";
+import { Icon } from "@iconify/vue"
+import type { VerificationResult } from "#shared/types"
+import { formatDateLong, formatSize } from '#shared/utils/format'
 
   const props = withDefaults(
     defineProps<{
@@ -103,26 +104,7 @@
     }
   });
 
-  /** Format verification timestamps for detail rows. */
-  function formatDate(d?: string) {
-    if (!d) return "-";
-    try {
-      return new Date(d).toLocaleString("en-US", {
-        dateStyle: "long",
-        timeStyle: "short",
-      });
-    } catch {
-      return d;
-    }
-  }
 
-  /** Format document byte size for detail rows. */
-  function formatSize(bytes?: number) {
-    if (!bytes) return "-";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1048576).toFixed(2)} MB`;
-  }
 </script>
 
 <template>
@@ -225,35 +207,35 @@
       <div class="flex justify-between">
         <span class="text-gray-500">File Name</span
         ><span class="text-gray-700 font-medium">{{ result.file_name }}</span>
-      </div>
-      <div class="flex justify-between">
+      </div>      <div class="flex justify-between">
         <span class="text-gray-500">Size</span
-        ><span class="text-gray-700">{{ formatSize(result.file_size) }}</span>
-      </div>
-      <div class="flex justify-between">
+        ><span class="text-sm text-gray-700">{{ formatSize(result.file_size) }}</span
+        >
+      </div>      <div class="flex justify-between">
         <span class="text-gray-500">Signed</span
-        ><span class="text-gray-700">{{ formatDate(result.issued_at) }}</span>
+        ><span class="text-sm text-gray-700">{{ formatDateLong(result.issued_at) }}</span
+        >
       </div>
       <div class="flex justify-between">
         <span class="text-gray-500">Valid From</span
-        ><span
+        ><span class="text-sm"
           :class="
             result.status === 'not_yet_valid'
               ? 'text-amber-600 font-medium'
               : 'text-emerald-600 font-medium'
           "
-          >{{ formatDate(result.valid_from) }}</span
+          >{{ formatDateLong(result.valid_from) }}</span
         >
       </div>
       <div class="flex justify-between">
         <span class="text-gray-500">Valid Until</span
-        ><span
+        ><span class="text-sm"
           :class="
             result.status === 'expired'
               ? 'text-red-600 font-medium'
               : 'text-emerald-600 font-medium'
           "
-          >{{ formatDate(result.valid_until) }}</span
+          >{{ formatDateLong(result.valid_until) }}</span
         >
       </div>
       <div class="flex justify-between">
@@ -275,10 +257,10 @@
         ><span class="text-gray-700 text-right whitespace-pre-wrap">{{
           result.metadata
         }}</span>
-      </div>
-      <div class="flex justify-between">
+      </div>      <div class="flex justify-between">
         <span class="text-gray-500">Total Scans</span
-        ><span class="text-gray-700">{{ result.scan_count }}</span>
+        ><span class="text-sm text-gray-700">{{ result.scan_count }}</span
+        >
       </div>
       <div v-if="result.unique_source_count" class="flex justify-between">
         <span class="text-gray-500">Unique Sources</span

@@ -5,16 +5,21 @@ export function useKeyManagement() {
   const keys = ref<KeyPairInfo[]>([])
   const isLoading = ref(false)
   const error = ref('')
+  const isBusy = ref(false) // prevents double-submission on any mutation
+
+  /** Clear stale errors before a new action. */
+  function clearError() { error.value = '' }
 
   /** Load shared workspace key list from the server. */
   async function loadKeys() {
     isLoading.value = true
+    clearError()
     try {
       const res = await $fetch<ApiResponse<KeyPairInfo[]>>('/api/keys')
       keys.value = res.data
     }
     catch (e: any) {
-      error.value = e.message || 'Failed to load keys'
+      error.value = e.message || 'Failed to load keys. Check your connection and try again.'
     }
     finally {
       isLoading.value = false
@@ -23,28 +28,43 @@ export function useKeyManagement() {
 
   /** Create a new signing key and refresh key list. */
   async function generateKey(name: string) {
+    if (isBusy.value) return
+    isBusy.value = true
+    clearError()
     try {
       await $fetch('/api/keys', { method: 'POST', body: { name } })
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to create key'
+      error.value = e.data?.message || 'Failed to create key. The name may be too long or the server is unavailable.'
+    }
+    finally {
+      isBusy.value = false
     }
   }
 
   /** Revoke an active key and refresh key list. */
   async function revokeKey(id: string) {
+    if (isBusy.value) return
+    isBusy.value = true
+    clearError()
     try {
       await $fetch(`/api/keys/${id}`, { method: 'DELETE' })
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to revoke key'
+      error.value = e.data?.message || 'Failed to revoke key. It may already be revoked.'
+    }
+    finally {
+      isBusy.value = false
     }
   }
 
   /** Permanently remove a revoked key and refresh key list. */
   async function removeKey(id: string) {
+    if (isBusy.value) return
+    isBusy.value = true
+    clearError()
     try {
       await $fetch(`/api/keys/${id}`, {
         method: 'DELETE',
@@ -53,23 +73,33 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to remove key'
+      error.value = e.data?.message || 'Failed to remove key. Only revoked keys can be permanently removed.'
+    }
+    finally {
+      isBusy.value = false
     }
   }
 
   /** Mark a key as default for issuer signing. */
   async function setDefault(id: string) {
+    if (isBusy.value) return
+    isBusy.value = true
+    clearError()
     try {
       await $fetch(`/api/keys/${id}/default`, { method: 'PUT' })
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to set default key'
+      error.value = e.data?.message || 'Failed to set default key.'
+    }
+    finally {
+      isBusy.value = false
     }
   }
 
   /** Download public key PEM for a shared workspace key. */
   async function exportKey(id: string) {
+    clearError()
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/public`, { responseType: 'blob' })
       const url = URL.createObjectURL(blob)
@@ -80,12 +110,13 @@ export function useKeyManagement() {
       URL.revokeObjectURL(url)
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to export key'
+      error.value = e.data?.message || 'Failed to export public key.'
     }
   }
 
   /** Download private key PEM for a shared workspace key when available. */
   async function exportPrivate(id: string) {
+    clearError()
     try {
       const blob = await $fetch<Blob>(`/api/keys/${id}/export/private`, { responseType: 'blob' })
       const url = URL.createObjectURL(blob)
@@ -96,12 +127,15 @@ export function useKeyManagement() {
       URL.revokeObjectURL(url)
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to export private key'
+      error.value = e.data?.message || 'Failed to export private key. No private key may be stored for this key.'
     }
   }
 
   /** Import public or private PEM key and refresh key list. */
   async function importKey(name: string, file: File, keyType: string = 'public') {
+    if (isBusy.value) return
+    isBusy.value = true
+    clearError()
     try {
       const formData = new FormData()
       formData.append('name', name)
@@ -111,12 +145,15 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to import key'
+      error.value = e.data?.message || 'Failed to import key. The file may not be a valid PEM key.'
+    }
+    finally {
+      isBusy.value = false
     }
   }
 
   return {
-    keys, isLoading, error,
+    keys, isLoading, error, isBusy,
     loadKeys, generateKey, revokeKey, removeKey, setDefault,
     exportKey, exportPrivate, importKey,
   }

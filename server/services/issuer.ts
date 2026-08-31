@@ -32,39 +32,39 @@ export async function generateSignedDocument(
   input: GenerateDocumentInput,
 ) {
   const {
-    keyPairId,
-    validFromDate,
-    validUntilDate,
-    metadata,
-    signerName,
-    signerRole,
-    organizationName,
-    signerEmail,
-    qrPosition,
-    qrPage,
-    qrSize,
-    fileData,
-    fileName,
-    baseUrl,
+    keyPairId, validFromDate, validUntilDate, metadata,
+    signerName, signerRole, organizationName, signerEmail,
+    qrPosition, qrPage, qrSize, fileData, fileName, baseUrl,
   } = input;
 
   const isPdf = fileName.toLowerCase().endsWith(".pdf");
+  const secureId = crypto.randomUUID();
+  const qrContent = `${baseUrl}/r/${secureId}`;
 
-  // Get key pair from Supabase
-  let keyResult;
-  try {
-    keyResult = await client
-      .from("key_pairs")
-      .select("public_key, private_key, fingerprint")
-      .eq("id", keyPairId)
-      .eq("owner_id", SHARED_WORKSPACE_ID)
-      .is("revoked_at", null)
-      .single();
-  } catch (error: any) {
-    return failDatabase(error, "load signing key");
-  }
+  // Key lookup and QR generation are independent — run in parallel.
+  const [keyResult, qrBase64] = await Promise.all([
+    (async () => {
+      try {
+        return await client
+          .from("key_pairs")
+          .select("public_key, private_key, fingerprint")
+          .eq("id", keyPairId)
+          .eq("owner_id", SHARED_WORKSPACE_ID)
+          .is("revoked_at", null)
+          .single();
+      } catch (error: any) {
+        return { data: null, error };
+      }
+    })(),
+    generateQRBase64(qrContent).catch((error) => {
+      console.error("QR generation failed:", error);
+      return null;
+    }),
+  ]);
+
+  if (!qrBase64) return fail("Failed to generate QR image", 500);
+
   const { data: keyRow, error: keyErr } = keyResult;
-
   if (keyErr) {
     if (keyErr.code === "PGRST116") return fail("Key pair not found", 404);
     return failDatabase(keyErr, "load signing key");
@@ -72,20 +72,10 @@ export async function generateSignedDocument(
   if (!keyRow) return fail("Key pair not found", 404);
   if (!keyRow.private_key) return fail("Key pair has no private key", 422);
 
-  const secureId = crypto.randomUUID();
-  const qrContent = `${baseUrl}/r/${secureId}`;
-  let qrBase64: string;
-  try {
-    qrBase64 = await generateQRBase64(qrContent);
-  } catch (error) {
-    console.error("QR generation failed:", error);
-    return fail("Failed to generate QR image", 500);
-  }
-
-  // Build the final document bytes first (for PDF this includes embedded QR + metadata).
-  // The stored/signed hash must match what verifier uploads later.
-  let documentBytes: Buffer = Buffer.from(fileData);
+  // Build final document bytes. For PDFs, embed QR + metadata before hashing.
+  let documentBytes = Buffer.from(fileData);
   let signedPdfBase64: string | null = null;
+
   if (isPdf) {
     try {
       const qrPng = await generateQRBuffer(qrContent);
@@ -95,13 +85,9 @@ export async function generateSignedDocument(
         sizeMM: qrSize,
         secureId,
       });
-      // Normalize to a plain Buffer type expected by TS in this file.
       documentBytes = Buffer.from(embeddedPdf);
       signedPdfBase64 = documentBytes.toString("base64");
     } catch (e: any) {
-      // Must not fall through to signing the original bytes: the QR would
-      // point at a document that never got the embedded code, so it could
-      // never verify by upload again.
       console.error("PDF embed error:", e.message);
       return fail("Failed to embed QR into PDF", 422);
     }
@@ -115,8 +101,7 @@ export async function generateSignedDocument(
   let innerSig: Buffer;
   try {
     innerSig = sign(keyRow.private_key, hashBytes);
-  } catch (error) {
-    console.error("Document signing failed:", error);
+  } catch {
     return fail("Signing key is invalid. Create or import a new private key.", 422);
   }
 
@@ -125,10 +110,7 @@ export async function generateSignedDocument(
   const sigLenBuf = Buffer.alloc(2);
   sigLenBuf.writeUInt16BE(innerSig.length);
   const innerPayload = Buffer.concat([
-    uuidBytes,
-    hashBytes,
-    sigLenBuf,
-    innerSig,
+    uuidBytes, hashBytes, sigLenBuf, innerSig,
     Buffer.from(fileName, "utf-8"),
   ]);
 
@@ -136,8 +118,7 @@ export async function generateSignedDocument(
   let encryptResult: Awaited<ReturnType<typeof tlockEncrypt>>;
   try {
     encryptResult = await tlockEncrypt(innerPayload, validFromDate);
-  } catch (error) {
-    console.error("Time-lock encryption failed:", error);
+  } catch {
     return fail("Time-lock service is unavailable. Try again shortly.", 503);
   }
 
@@ -145,13 +126,12 @@ export async function generateSignedDocument(
   const timestamp = Math.floor(validFromDate.getTime() / 1000);
   const timestampBuf = Buffer.alloc(8);
   timestampBuf.writeBigInt64LE(BigInt(timestamp));
-
   const outerData = Buffer.concat([timestampBuf, Buffer.from(encryptResult.ciphertext, "utf-8")]);
+
   let outerSig: Buffer;
   try {
     outerSig = sign(keyRow.private_key, outerData);
-  } catch (error) {
-    console.error("Payload signing failed:", error);
+  } catch {
     return fail("Signing key is invalid. Create or import a new private key.", 422);
   }
 
@@ -182,7 +162,6 @@ export async function generateSignedDocument(
     return failDatabase(error, "create document");
   }
   const { error: insertErr } = insertResult;
-
   if (insertErr) return failDatabase(insertErr, "create document");
 
   return ok({

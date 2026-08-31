@@ -104,17 +104,17 @@ export function useIssuer() {
     }
   }
 
+  /** Validate email format (basic check). */
+  function isValidEmail(email: string): boolean {
+    return !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
   /** Submit issuer form to create signed QR payload and optional signed PDF. */
   async function generateQR() {
-    if (
-      !file.value ||
-      !selectedKeyId.value ||
-      !validFrom.value ||
-      !validUntil.value
-    ) {
-      error.value = "Please fill in all required fields";
-      return;
-    }
+    if (!file.value) { error.value = "Please select a document to sign."; return; }
+    if (!selectedKeyId.value) { error.value = "Please select a signing key."; return; }
+    if (!validFrom.value || !validUntil.value) { error.value = "Please set both validity start and end times."; return; }
+    if (signerEmail.value && !isValidEmail(signerEmail.value)) { error.value = "Please enter a valid email address."; return; }
 
     isGenerating.value = true;
     error.value = "";

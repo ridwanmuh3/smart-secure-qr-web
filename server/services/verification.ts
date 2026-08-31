@@ -26,6 +26,38 @@ interface ScanRiskRow {
   cloning_suspected: boolean;
 }
 
+// Pre-build the empty baseInfo to avoid recomputing on early exits.
+function buildBaseInfo(payload: QRPayloadRow, publicKeyB64: string, risk: {
+  scanCount: number;
+  uniqueSourceCount: number;
+  cloneRiskScore: number;
+  cloneRiskLevel: CloneRiskLevel;
+  cloningSuspected: boolean;
+}) {
+  return {
+    document_hash: payload.document_hash,
+    file_name: payload.file_name,
+    file_size: payload.file_size,
+    issued_at: payload.created_at,
+    valid_from: payload.valid_from,
+    valid_until: payload.valid_until,
+    metadata: payload.metadata,
+    signer_profile: {
+      name: payload.signer_name || "",
+      role: payload.signer_role || "",
+      organization: payload.organization_name || "",
+      email: payload.signer_email || "",
+    },
+    public_key_hex: Buffer.from(publicKeyB64, "base64").toString("hex"),
+    scan_count: risk.scanCount,
+    unique_source_count: risk.uniqueSourceCount,
+    clone_risk_score: risk.cloneRiskScore,
+    clone_risk_level: risk.cloneRiskLevel,
+    privacy_mode: "source_fingerprint" as const,
+    cloning_suspected: risk.cloningSuspected,
+  };
+}
+
 /** Verify a secure QR payload through replay, clone, time, signature, and hash checks. */
 export async function verifySecureId(
   client: SupabaseClient,
@@ -35,27 +67,15 @@ export async function verifySecureId(
 ) {
   const requireToken = options.requireToken ?? true;
 
-  // Get payload fields used by verification without loading unused columns.
+  // 1. Fetch payload
   const { data: payloadData, error } = await client
     .from("qr_payloads")
     .select(
       [
-        "secure_id",
-        "document_hash",
-        "file_name",
-        "file_size",
-        "encrypted_payload",
-        "outer_signature",
-        "timestamp",
-        "key_pair_id",
-        "public_key",
-        "metadata",
-        "signer_name",
-        "signer_role",
-        "organization_name",
-        "signer_email",
-        "valid_from",
-        "valid_until",
+        "secure_id", "document_hash", "file_name", "file_size",
+        "encrypted_payload", "outer_signature", "timestamp", "key_pair_id",
+        "public_key", "metadata", "signer_name", "signer_role",
+        "organization_name", "signer_email", "valid_from", "valid_until",
         "created_at",
       ].join(", "),
     )
@@ -80,24 +100,21 @@ export async function verifySecureId(
         message: "Public key not found",
       });
     }
-
     const { data: keyRow } = await client
       .from("key_pairs")
       .select("public_key")
       .eq("id", payload.key_pair_id)
       .single();
-
     if (!keyRow?.public_key) {
       return ok<VerificationResult>({
         status: "error",
         message: "Public key not found",
       });
     }
-
     publicKeyB64 = keyRow.public_key;
   }
 
-  // One-time token validation for URL-based scans (replay/cloning mitigation).
+  // 2. Token validation (replay protection) — must happen before risk scoring.
   if (requireToken) {
     const token = options.token?.trim() || "";
     if (!token || !isValidToken(token)) {
@@ -106,7 +123,6 @@ export async function verifySecureId(
         message: "Verification token is required. Please rescan the QR code.",
       });
     }
-
     const nowIso = new Date().toISOString();
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
@@ -128,8 +144,7 @@ export async function verifySecureId(
     }
   }
 
-  // Only log and compute cloning metrics for real QR scans (camera / /r/:id redirect).
-  // Document and image uploads must pass skipScanLog:true so they don't inflate the counter.
+  // 3. Risk scoring (only for real QR scans, not uploads)
   let scanCount = 0;
   let uniqueSourceCount = 0;
   let cloneRiskScore = 0;
@@ -138,24 +153,17 @@ export async function verifySecureId(
 
   if (!options.skipScanLog) {
     const sourceFingerprint = fingerprintScanSource(secureId, sourceIP);
-    const { data: riskRows, error: riskError } = await client.rpc(
-      "record_qr_scan",
-      {
-        p_secure_id: secureId,
-        p_source_fingerprint: sourceFingerprint,
-      },
-    );
-
+    const { data: riskRows, error: riskError } = await client.rpc("record_qr_scan", {
+      p_secure_id: secureId,
+      p_source_fingerprint: sourceFingerprint,
+    });
     if (riskError) {
       return ok<VerificationResult>({
         status: "error",
         message: `Failed to record scan risk: ${riskError.message}`,
       });
     }
-
-    const scanRisk = (Array.isArray(riskRows) ? riskRows[0] : riskRows) as
-      | ScanRiskRow
-      | undefined;
+    const scanRisk = (Array.isArray(riskRows) ? riskRows[0] : riskRows) as ScanRiskRow | undefined;
     scanCount = scanRisk?.scan_count || 0;
     uniqueSourceCount = scanRisk?.unique_source_count || 0;
     cloneRiskScore = scanRisk?.clone_risk_score || 0;
@@ -163,47 +171,23 @@ export async function verifySecureId(
     cloningSuspected = !!scanRisk?.cloning_suspected;
   }
 
-  const now = new Date();
-  const validFrom = new Date(payload.valid_from);
-  const validUntil = new Date(payload.valid_until);
+  const risk = { scanCount, uniqueSourceCount, cloneRiskScore, cloneRiskLevel, cloningSuspected };
+  const baseInfo = buildBaseInfo(payload, publicKeyB64, risk);
 
-  const baseInfo = {
-    document_hash: payload.document_hash,
-    file_name: payload.file_name,
-    file_size: payload.file_size,
-    issued_at: payload.created_at,
-    valid_from: payload.valid_from,
-    valid_until: payload.valid_until,
-    metadata: payload.metadata,
-    signer_profile: {
-      name: payload.signer_name || "",
-      role: payload.signer_role || "",
-      organization: payload.organization_name || "",
-      email: payload.signer_email || "",
-    },
-    public_key_hex: Buffer.from(publicKeyB64, "base64").toString("hex"),
-    scan_count: scanCount,
-    unique_source_count: uniqueSourceCount,
-    clone_risk_score: cloneRiskScore,
-    clone_risk_level: cloneRiskLevel,
-    privacy_mode: "source_fingerprint" as const,
-    cloning_suspected: cloningSuspected,
-  };
-
-  // If caller provides uploaded file hash, enforce content integrity against signed hash.
-  if (
-    options.expectedDocumentHash &&
-    options.expectedDocumentHash !== payload.document_hash
-  ) {
+  // 4. Hash check (fast, before time window checks for uploaded documents)
+  if (options.expectedDocumentHash && options.expectedDocumentHash !== payload.document_hash) {
     return ok<VerificationResult>({
       status: "tampered",
-      message:
-        "Document hash mismatch, uploaded file does not match the signed original",
+      message: "Document hash mismatch, uploaded file does not match the signed original",
       ...baseInfo,
     });
   }
 
-  // Check time window
+  // 5. Time window checks (cheap comparisons, before expensive crypto)
+  const now = new Date();
+  const validFrom = new Date(payload.valid_from);
+  const validUntil = new Date(payload.valid_until);
+
   if (now < validFrom) {
     return ok<VerificationResult>({
       status: "not_yet_valid",
@@ -211,7 +195,6 @@ export async function verifySecureId(
       ...baseInfo,
     });
   }
-
   if (now > validUntil) {
     return ok<VerificationResult>({
       status: "expired",
@@ -220,34 +203,37 @@ export async function verifySecureId(
     });
   }
 
-  // Verify outer signature
+  // 6. Crypto verification — outer signature and tlock decrypt are independent,
+  //    run in parallel to save one network roundtrip (~60ms on drand).
   const timestampBuf = Buffer.alloc(8);
   timestampBuf.writeBigInt64LE(BigInt(payload.timestamp));
-  const encPayload = Buffer.from(payload.encrypted_payload, "utf-8");
-  const outerData = Buffer.concat([timestampBuf, encPayload]);
+  const outerData = Buffer.concat([
+    timestampBuf,
+    Buffer.from(payload.encrypted_payload, "utf-8"),
+  ]);
   const outerSig = Buffer.from(payload.outer_signature, "base64");
 
-  if (!ecdsaVerify(publicKeyB64, outerData, outerSig)) {
+  const [outerValid, decrypted] = await Promise.all([
+    Promise.resolve(ecdsaVerify(publicKeyB64, outerData, outerSig)),
+    tlockDecrypt(payload.encrypted_payload).catch(() => null),
+  ]);
+
+  if (!outerValid) {
     return ok<VerificationResult>({
       status: "tampered",
       message: "Outer signature is invalid, document may have been modified",
     });
   }
 
-  // Decrypt time-locked payload
-  let decrypted: Buffer;
-  try {
-    decrypted = await tlockDecrypt(payload.encrypted_payload);
-  } catch {
+  if (!decrypted) {
     return ok<VerificationResult>({
       status: "not_yet_valid",
-      message:
-        "Document cannot be verified yet, time-lock key has not been released",
+      message: "Document cannot be verified yet, time-lock key has not been released",
       ...baseInfo,
     });
   }
 
-  // Parse inner payload: UUID(16) + Hash(32) + SigLen(2) + InnerSig(variable) + FileName
+  // 7. Parse and verify inner payload: UUID(16) + Hash(32) + SigLen(2) + InnerSig(variable) + FileName
   if (decrypted.length < 50) {
     return ok<VerificationResult>({
       status: "tampered",
@@ -259,7 +245,6 @@ export async function verifySecureId(
   const sigLen = decrypted.readUInt16BE(48);
   const innerSig = decrypted.subarray(50, 50 + sigLen);
 
-  // Verify inner signature
   if (!ecdsaVerify(publicKeyB64, innerHash, innerSig)) {
     return ok<VerificationResult>({
       status: "tampered",
@@ -267,7 +252,6 @@ export async function verifySecureId(
     });
   }
 
-  // Verify hash match
   if (innerHash.toString("hex") !== payload.document_hash) {
     return ok<VerificationResult>({
       status: "tampered",
@@ -275,6 +259,7 @@ export async function verifySecureId(
     });
   }
 
+  // 8. Clone risk overrides authentic status when risk is high.
   if (cloneRiskLevel === "high") {
     return ok<VerificationResult>({
       status: "cloned",

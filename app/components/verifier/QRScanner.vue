@@ -56,7 +56,7 @@
 
 <template>
   <div>
-    <div v-if="errorMsg" class="p-4 bg-red-50 text-red-700 rounded-xl text-sm border border-red-200">
+    <div v-if="errorMsg" role="alert" class="p-4 bg-red-50 text-red-700 rounded-xl text-sm border border-red-200">
       <Icon icon="lucide:alert-circle" class="inline w-4 h-4 mr-1.5" />
       {{ errorMsg }}
     </div>

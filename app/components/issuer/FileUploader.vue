@@ -1,6 +1,7 @@
 <script setup lang="ts">
-  import { Icon } from '@iconify/vue'
-  import { MAX_BINARY_UPLOAD_LABEL } from '#shared/constants/upload'
+import { Icon } from '@iconify/vue'
+import { MAX_BINARY_UPLOAD_LABEL } from '#shared/constants/upload'
+import { formatSize } from '#shared/utils/format'
 
   const props = defineProps<{
     fileName: string
@@ -29,13 +30,6 @@
     isDragging.value = false
     const files = e.dataTransfer?.files
     if (files?.length) emit('select', files[0] as File)
-  }
-
-  /** Format selected file size for uploader preview. */
-  function formatSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / 1048576).toFixed(2)} MB`
   }
 </script>
 

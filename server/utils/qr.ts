@@ -2,29 +2,21 @@ import QRCode from "qrcode";
 import jsQR from "jsqr";
 import sharp from "sharp";
 
-/**
- * Generate QR code as base64 PNG data URI.
- */
-export async function generateQRBase64(content: string): Promise<string> {
-  const dataUrl = await QRCode.toDataURL(content, {
-    errorCorrectionLevel: "Q",
-    margin: 2,
-    width: 400,
-    color: { dark: "#000000", light: "#ffffff" },
-  });
-  return dataUrl;
+const QR_OPTIONS = {
+  errorCorrectionLevel: "Q" as const,
+  margin: 2,
+  width: 400,
+  color: { dark: "#000000", light: "#ffffff" },
+};
+
+/** Generate QR code as base64 PNG data URI. */
+export function generateQRBase64(content: string): Promise<string> {
+  return QRCode.toDataURL(content, QR_OPTIONS);
 }
 
-/**
- * Generate QR code as PNG buffer.
- */
-export async function generateQRBuffer(content: string): Promise<Buffer> {
-  return await QRCode.toBuffer(content, {
-    errorCorrectionLevel: "Q",
-    margin: 2,
-    width: 400,
-    type: "png",
-  });
+/** Generate QR code as PNG buffer. */
+export function generateQRBuffer(content: string): Promise<Buffer> {
+  return QRCode.toBuffer(content, { ...QR_OPTIONS, type: "png" });
 }
 
 /**

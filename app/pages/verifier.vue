@@ -7,13 +7,11 @@
     error,
     activeTab,
     verifyFromDocument,
-    verifyFromImage,
     verifyFromData,
     reset,
   } = useVerifier();
 
   const docInputRef = ref<HTMLInputElement | null>(null);
-  const imgInputRef = ref<HTMLInputElement | null>(null);
 
   // Use a key to force remount the scanner when re-entering camera tab
   const scannerKey = ref(0);
@@ -38,19 +36,8 @@
     }
   }
 
-  /** Read selected QR image file and start image verification. */
-  function handleImgUpload(e: Event) {
-    const target = e.target as HTMLInputElement;
-    const file = target.files?.[0];
-    if (file) {
-      verifyFromImage(file);
-      target.value = "";
-    }
-  }
-
   const tabs = [
     { key: "document", label: "Upload Document", icon: "lucide:file-text" },
-    // { key: 'image', label: 'Upload QR Image', icon: 'lucide:image' },
     { key: "camera", label: "Camera Scan", icon: "lucide:camera" },
   ] as const;
 </script>
@@ -62,7 +49,7 @@
         Verify Document
       </h1>
       <p class="text-sm text-gray-500 mt-1">
-        Upload a PDF document or QR code image to verify authenticity
+        Upload a PDF document or scan a QR code to verify authenticity
       </p>
     </div>
 
@@ -73,17 +60,11 @@
       class="hidden"
       @change="handleDocUpload"
     />
-    <input
-      ref="imgInputRef"
-      type="file"
-      accept=".png,.jpg,.jpeg"
-      class="hidden"
-      @change="handleImgUpload"
-    />
 
     <!-- Error -->
     <div
       v-if="error"
+      role="alert"
       class="mb-5 p-4 bg-red-50 text-red-700 rounded-xl border border-red-200 text-sm flex items-center gap-2.5 shadow-sm"
     >
       <Icon icon="lucide:alert-circle" class="inline w-5 h-5 shrink-0" />
@@ -158,21 +139,6 @@
               Select PDF Document
             </button>
           </div>
-
-          <!-- Image tab -->
-          <!-- <div v-show="activeTab === 'image'" class="text-center py-12">
-            <div class="w-20 h-20 rounded-2xl bg-emerald-50 flex items-center justify-center mx-auto mb-5">
-              <Icon icon="lucide:scan-line" class="w-10 h-10 text-emerald-500" />
-            </div>
-            <p class="text-sm text-gray-600 mb-5">Upload an image containing a QR code</p>
-            <button
-              class="px-8 py-3 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 active:scale-[0.98] text-sm font-semibold transition-all duration-200 shadow-sm shadow-emerald-200 cursor-pointer"
-              @click="imgInputRef?.click()">
-              <Icon icon="lucide:upload" class="inline w-4 h-4 mr-1.5" />
-              Select QR Image
-            </button>
-          </div>
-           -->
 
           <!-- Camera tab, v-if ensures scanner mounts/unmounts with camera -->
           <div v-if="isCameraActive">

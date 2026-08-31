@@ -15,31 +15,30 @@
   const result = ref<VerificationResult | null>(null)
   const error = ref('')
 
-  // Verify scanned QR after route token is available.
-  onMounted(async () => {
-    // No token → the URL was accessed directly or the token was stripped.
-    // Redirect through /r/:id to get a fresh one-time token.
+  /** Attempt verification with current token. */
+  async function verify() {
     if (!routeToken.value) {
       await navigateTo(`/r/${secureId}`, { replace: true })
       return
     }
+    isLoading.value = true
+    error.value = ''
     try {
       const res = await $fetch<ApiResponse<VerificationResult>>('/api/verifier/verify', {
         method: 'POST',
-        body: {
-          secure_id: secureId,
-          token: routeToken.value,
-        },
+        body: { secure_id: secureId, token: routeToken.value },
       })
       result.value = res.data
     }
     catch (e: any) {
-      error.value = e.data?.message || e.statusMessage || 'Verification failed'
+      error.value = e.data?.message || e.statusMessage || 'Verification failed. Please try scanning the QR code again.'
     }
     finally {
       isLoading.value = false
     }
-  })
+  }
+
+  onMounted(verify)
 </script>
 
 <template>
@@ -66,11 +65,18 @@
       </div>
 
       <!-- Error -->
-      <div v-else-if="error" class="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-10 text-center">
+      <div v-else-if="error" role="alert" class="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-10 text-center">
         <div class="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
           <Icon icon="lucide:alert-circle" class="w-8 h-8 text-red-400" />
         </div>
-        <p class="text-sm text-red-600 font-medium">{{ error }}</p>
+        <p class="text-sm text-red-600 font-medium mb-4">{{ error }}</p>
+        <button
+          class="px-5 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm font-semibold transition-colors cursor-pointer shadow-sm shadow-emerald-200"
+          @click="verify"
+        >
+          <Icon icon="lucide:refresh-cw" class="inline w-4 h-4 mr-1.5" />
+          Try Again
+        </button>
       </div>
 
       <!-- Result -->

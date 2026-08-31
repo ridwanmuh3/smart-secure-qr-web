@@ -23,7 +23,7 @@ onMounted(() => loadKeys())
 
     <!-- Error -->
     <Transition name="page">
-      <div v-if="error"
+      <div v-if="error" role="alert"
         class="mb-5 p-4 bg-red-50 text-red-700 rounded-xl border border-red-200 text-sm flex items-center gap-2.5 shadow-sm">
         <Icon icon="lucide:alert-circle" class="w-5 h-5 shrink-0" />
         {{ error }}

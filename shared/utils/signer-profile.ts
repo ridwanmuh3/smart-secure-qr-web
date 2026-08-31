@@ -1,9 +1,4 @@
-export interface SignerProfileInput {
-  name: string
-  role: string
-  organization: string
-  email: string
-}
+import type { SignerProfile } from '#shared/types'
 
 const FIELD_LIMITS = [
   ['signer_name', 'name', 160],
@@ -13,7 +8,7 @@ const FIELD_LIMITS = [
 ] as const
 
 /** Return API validation error for signer profile, or null when valid. */
-export function validateSignerProfile(profile: SignerProfileInput): string | null {
+export function validateSignerProfile(profile: SignerProfile): string | null {
   for (const [fieldName, profileKey, maxLength] of FIELD_LIMITS) {
     if (profile[profileKey].length > maxLength) {
       return `${fieldName} is too long (max ${maxLength} characters)`

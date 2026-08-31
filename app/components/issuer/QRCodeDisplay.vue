@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { Icon } from "@iconify/vue";
+  import { Icon } from "@iconify/vue"
+import { formatDateLong } from '#shared/utils/format'
 
   const props = defineProps<{
     qrBase64: string;
@@ -31,18 +32,6 @@
       return "";
     }
   });
-
-  /** Format validity window timestamps for result details. */
-  function formatDate(d: string) {
-    try {
-      return new Date(d).toLocaleString("en-US", {
-        dateStyle: "long",
-        timeStyle: "short",
-      });
-    } catch {
-      return d;
-    }
-  }
 
   // Revoke PDF object URL when result component leaves DOM.
   onUnmounted(() => {
@@ -134,7 +123,7 @@
       <div class="flex justify-between">
         <span class="text-gray-500">Valid</span>
         <span class="text-gray-700 text-xs"
-          >{{ formatDate(validFrom) }}, {{ formatDate(validUntil) }}</span
+          >{{ formatDateLong(validFrom) }}, {{ formatDateLong(validUntil) }}</span
         >
       </div>
       <div v-if="isPdf" class="flex justify-between">

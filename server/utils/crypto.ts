@@ -48,8 +48,6 @@ export function hashSHA3(data: Buffer): string {
 // ─── ECDSA P-256 Key Generation ───
 
 export interface KeyPair {
-  publicKeyRaw: Buffer;
-  privateKeyDer: Buffer;
   publicKeyB64: string;
   privateKeyB64: string;
 }
@@ -73,8 +71,6 @@ export async function generateKeyPair(): Promise<KeyPair> {
         const rawPub = extractRawPublicKey(pubDer);
 
         resolve({
-          publicKeyRaw: rawPub,
-          privateKeyDer: privDer,
           publicKeyB64: rawPub.toString("base64"),
           privateKeyB64: Buffer.from(privDer).toString("base64"),
         });

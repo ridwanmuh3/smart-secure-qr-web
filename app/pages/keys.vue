@@ -1,18 +1,12 @@
 <script setup lang="ts">
   import { Icon } from "@iconify/vue";
 
-  const {
-    keys,
-    isLoading,
-    error,
-    loadKeys,
-    generateKey,
-    revokeKey,
-    removeKey,
-    setDefault,
-    exportKey,
-    exportPrivate,
-    importKey,
+  import { formatDateShort } from '#shared/utils/format'
+
+const {
+    keys, isLoading, error, isBusy,
+    loadKeys, generateKey, revokeKey, removeKey, setDefault,
+    exportKey, exportPrivate, importKey,
   } = useKeyManagement();
 
   const showGenDialog = ref(false);
@@ -21,49 +15,60 @@
   const importKeyName = ref("");
   const importType = ref<"public" | "secret">("public");
   const importFile = ref<File | null>(null);
+  const genNameError = ref("");
+  const importNameError = ref("");
   const confirmAction = ref<{
     type: "revoke" | "remove";
     id: string;
     name: string;
   } | null>(null);
 
+  // Close dialogs on Escape key.
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      if (confirmAction.value) confirmAction.value = null;
+      else if (showImportDialog.value) showImportDialog.value = false;
+      else if (showGenDialog.value) showGenDialog.value = false;
+    }
+  }
+  onMounted(() => document.addEventListener("keydown", onKeydown));
+  onUnmounted(() => document.removeEventListener("keydown", onKeydown));
+
   // Load key list when key management page opens.
   onMounted(() => loadKeys());
 
-  /** Submit create-key dialog and close it after success path. */
+  /** Validate and submit create-key dialog. */
   async function handleGenerate() {
-    if (!newKeyName.value.trim()) return;
-    await generateKey(newKeyName.value.trim());
-    newKeyName.value = "";
-    showGenDialog.value = false;
+    const name = newKeyName.value.trim();
+    if (!name) { genNameError.value = "Key name is required."; return; }
+    if (name.length > 80) { genNameError.value = "Key name must be 80 characters or fewer."; return; }
+    genNameError.value = "";
+    await generateKey(name);
+    if (!error.value) {
+      newKeyName.value = "";
+      showGenDialog.value = false;
+    }
   }
 
-  /** Submit import-key dialog and clear selected PEM file. */
+  /** Validate and submit import-key dialog. */
   async function handleImport() {
-    if (!importKeyName.value.trim() || !importFile.value) return;
-    await importKey(
-      importKeyName.value.trim(),
-      importFile.value,
-      importType.value,
-    );
-    importKeyName.value = "";
-    importFile.value = null;
-    showImportDialog.value = false;
+    const name = importKeyName.value.trim();
+    if (!name) { importNameError.value = "Key name is required."; return; }
+    if (name.length > 80) { importNameError.value = "Key name must be 80 characters or fewer."; return; }
+    if (!importFile.value) { importNameError.value = "Please select a PEM file to import."; return; }
+    importNameError.value = "";
+    await importKey(name, importFile.value, importType.value);
+    if (!error.value) {
+      importKeyName.value = "";
+      importFile.value = null;
+      showImportDialog.value = false;
+    }
   }
 
   /** Store selected PEM file from import dialog input. */
   function handleImportFile(e: Event) {
     const target = e.target as HTMLInputElement;
     if (target.files?.[0]) importFile.value = target.files[0];
-  }
-
-  /** Format key creation date for compact list display. */
-  function formatDate(d: string) {
-    try {
-      return new Date(d).toLocaleDateString("en-US", { dateStyle: "medium" });
-    } catch {
-      return d;
-    }
   }
 
   /** Open the shared revoke/remove confirmation modal for a key. */
@@ -116,6 +121,7 @@
     <Transition name="page">
       <div
         v-if="error"
+        role="alert"
         class="mb-5 p-4 bg-red-50 text-red-700 rounded-xl border border-red-200 text-sm flex items-center gap-2.5 shadow-sm"
       >
         <Icon icon="lucide:alert-circle" class="w-5 h-5 shrink-0" />
@@ -127,6 +133,7 @@
     <div
       v-if="isLoading"
       class="flex flex-col items-center justify-center py-16"
+      aria-live="polite"
     >
       <div
         class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mb-3"
@@ -190,33 +197,29 @@
                 class="px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-700 font-medium"
                 >Revoked</span
               >
-              <span
-                class="px-2 py-0.5 text-xs rounded-full font-medium"
-                :class="
-                  key.has_private_key
-                    ? 'bg-emerald-50 text-emerald-600'
-                    : 'bg-gray-100 text-gray-500'
-                "
-              >
+          <span
+            class="px-2 py-0.5 text-xs rounded-full font-medium"
+            :class="key.has_private_key ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-600'"
+          >
                 {{ key.has_private_key ? "Full Key" : "Public Key" }}
               </span>
             </div>
-            <p class="text-xs text-gray-400 mt-0.5">
+            <p class="text-xs text-gray-500 mt-0.5 truncate">
               <span class="font-mono">{{ key.fingerprint }}</span> ·
-              {{ formatDate(key.created_at) }}
+              {{ formatDateShort(key.created_at) }}
             </p>
           </div>
           <div class="flex gap-1 shrink-0">
             <button
               v-if="!key.is_default && !key.revoked_at"
-              class="p-2 text-gray-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
+              class="p-2.5 text-gray-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
               title="Set default"
               @click="setDefault(key.id)"
             >
               <Icon icon="lucide:star" class="w-4 h-4" />
             </button>
             <button
-              class="p-2 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors cursor-pointer"
+              class="p-2.5 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors cursor-pointer"
               title="Export public"
               @click="exportKey(key.id)"
             >
@@ -224,7 +227,7 @@
             </button>
             <button
               v-if="key.has_private_key && !key.revoked_at"
-              class="p-2 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors cursor-pointer"
+              class="p-2.5 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors cursor-pointer"
               title="Export private"
               @click="exportPrivate(key.id)"
             >
@@ -232,7 +235,7 @@
             </button>
             <button
               v-if="!key.revoked_at"
-              class="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+              class="p-2.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
               title="Revoke"
               @click="openConfirm('revoke', key.id, key.name)"
             >
@@ -240,7 +243,7 @@
             </button>
             <button
               v-else
-              class="p-2 text-gray-400 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+              class="p-2.5 text-gray-400 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
               title="Remove permanently"
               @click="openConfirm('remove', key.id, key.name)"
             >
@@ -260,7 +263,7 @@
           @click.self="showGenDialog = false"
         >
           <div
-            class="modal-content bg-white rounded-2xl p-6 w-96 shadow-2xl border border-gray-200/50"
+            class="modal-content bg-white rounded-2xl p-6 w-full max-w-96 mx-4 shadow-2xl border border-gray-200/50"
           >
             <h3 class="text-lg font-bold text-gray-900 mb-4">Create New Key</h3>
             <input
@@ -270,6 +273,8 @@
               class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none mb-4 transition-all duration-200"
               @keydown.enter="handleGenerate"
             />
+            <p v-if="genNameError" class="text-xs text-red-600 mb-3">{{ genNameError }}</p>
+            <div v-else class="mb-3" />
             <div class="flex justify-end gap-2">
               <button
                 class="px-4 py-2.5 text-sm text-gray-600 hover:bg-gray-50 rounded-xl font-medium transition-colors cursor-pointer"
@@ -278,11 +283,11 @@
                 Cancel
               </button>
               <button
-                class="px-4 py-2.5 text-sm bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 font-semibold transition-colors cursor-pointer shadow-sm shadow-emerald-200"
-                :disabled="!newKeyName.trim()"
+                class="px-4 py-2.5 text-sm bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 font-semibold transition-colors cursor-pointer shadow-sm shadow-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                :disabled="!newKeyName.trim() || isBusy"
                 @click="handleGenerate"
               >
-                Create
+                {{ isBusy ? 'Creating...' : 'Create' }}
               </button>
             </div>
           </div>
@@ -299,7 +304,7 @@
           @click.self="showImportDialog = false"
         >
           <div
-            class="modal-content bg-white rounded-2xl p-6 w-96 shadow-2xl border border-gray-200/50"
+            class="modal-content bg-white rounded-2xl p-6 w-full max-w-96 mx-4 shadow-2xl border border-gray-200/50"
           >
             <h3 class="text-lg font-bold text-gray-900 mb-4">Import Key</h3>
             <input
@@ -338,6 +343,8 @@
               class="w-full text-sm mb-4 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
               @change="handleImportFile"
             />
+            <p v-if="importNameError" class="text-xs text-red-600 mb-3">{{ importNameError }}</p>
+            <div v-else class="mb-3" />
             <div class="flex justify-end gap-2">
               <button
                 class="px-4 py-2.5 text-sm text-gray-600 hover:bg-gray-50 rounded-xl font-medium transition-colors cursor-pointer"
@@ -346,11 +353,11 @@
                 Cancel
               </button>
               <button
-                class="px-4 py-2.5 text-sm bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 font-semibold transition-colors cursor-pointer shadow-sm shadow-emerald-200"
-                :disabled="!importKeyName.trim() || !importFile"
+                class="px-4 py-2.5 text-sm bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 font-semibold transition-colors cursor-pointer shadow-sm shadow-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                :disabled="!importKeyName.trim() || !importFile || isBusy"
                 @click="handleImport"
               >
-                Import
+                {{ isBusy ? 'Importing...' : 'Import' }}
               </button>
             </div>
           </div>
@@ -367,7 +374,7 @@
           @click.self="confirmAction = null"
         >
           <div
-            class="modal-content bg-white rounded-2xl p-6 w-96 shadow-2xl border border-gray-200/50"
+            class="modal-content bg-white rounded-2xl p-6 w-full max-w-96 mx-4 shadow-2xl border border-gray-200/50"
           >
             <div class="flex items-center gap-3 mb-3">
               <div
@@ -428,13 +435,12 @@
                     ? 'bg-red-600 hover:bg-red-700 shadow-red-200'
                     : 'bg-amber-600 hover:bg-amber-700 shadow-amber-200'
                 "
+                :disabled="isBusy"
                 @click="handleConfirmAction"
               >
-                {{
-                  confirmAction.type === "remove"
+                {{ isBusy ? 'Processing...' : (confirmAction.type === "remove"
                     ? "Remove Permanently"
-                    : "Revoke Key"
-                }}
+                    : "Revoke Key") }}
               </button>
             </div>
           </div>
