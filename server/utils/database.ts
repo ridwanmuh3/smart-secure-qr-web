@@ -28,7 +28,7 @@ export function classifyDatabaseError(
     return {
       statusCode: 503,
       message:
-        `Database schema is outdated for ${operation}. Apply Supabase migrations 001-009 in order.`,
+        `Database schema is outdated for ${operation}. Apply supabase/schema.sql.`,
     }
   }
 
@@ -62,7 +62,7 @@ export function classifyDatabaseError(
     return {
       statusCode: 503,
       message:
-        `Database schema or existing data is inconsistent for ${operation}. Apply Supabase migrations 001-009 in order and verify migration 009 completed.`,
+        `Database schema or existing data is inconsistent for ${operation}. Apply supabase/schema.sql.`,
     }
   }
 

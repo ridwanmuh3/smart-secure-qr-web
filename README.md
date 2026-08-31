@@ -34,17 +34,9 @@ Upload limit: **4 MB** (enforced in `shared/constants/upload.ts`, both client an
 
 ## Database Setup
 
-Run migration SQL files in order in Supabase Dashboard → SQL Editor:
+Apply the consolidated schema in Supabase Dashboard → SQL Editor:
 
-1. `supabase/migrations/001_init.sql` — creates `key_pairs`, `qr_payloads`, `scan_logs`
-2. `supabase/migrations/002_verification_tokens.sql` — one-time token replay protection
-3. `supabase/migrations/003_user_owned_keys.sql` — adds `owner_id`, `revoked_at`
-4. `supabase/migrations/004_harden_verification_rls.sql` — tightens RLS on scan logs
-5. `supabase/migrations/005_scan_risk_optimization.sql` — public key snapshots, clone risk scoring
-6. `supabase/migrations/006_remove_login_shared_workspace.sql` — shared workspace consolidation
-7. `supabase/migrations/007_repair_qr_payload_key_snapshot.sql` — repairs key snapshot columns
-8. `supabase/migrations/008_add_signer_profile_metadata.sql` — signer name, role, institution, email
-9. `supabase/migrations/009_remove_revoked_managed_keys.sql` — permanent removal of revoked keys
+1. `supabase/schema.sql` — creates all tables, indexes, RLS policies, and functions
 
 Clean up expired tokens periodically:
 ```sql
@@ -167,7 +159,7 @@ Requires `DOMAIN`, `SUPABASE_URL`, and a Supabase secret key in your shell/`.env
 
 | Symptom | Fix |
 |---------|-----|
-| `503` "Database schema is outdated" | Run missing migrations from [Database Setup](#database-setup) |
+| `503` "Database schema is outdated" | Apply `supabase/schema.sql` from [Database Setup](#database-setup) |
 | `503` "Supabase server credential is invalid" | Set `SUPABASE_SECRET_KEY` to service-role key |
 | `503` "Time-lock service is unavailable" | Check outbound network to `api.drand.sh` |
 | `422` "Failed to embed QR into PDF" | Re-export the PDF as valid format |

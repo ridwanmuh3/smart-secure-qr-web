@@ -15,7 +15,7 @@ describe("database: error classification", () => {
     ).toEqual({
       statusCode: 503,
       message:
-        "Database schema is outdated for create document. Apply Supabase migrations 001-009 in order.",
+        "Database schema is outdated for create document. Apply supabase/schema.sql.",
     });
   });
 
@@ -62,7 +62,7 @@ describe("database: error classification", () => {
     ).toEqual({
       statusCode: 503,
       message:
-        "Database schema or existing data is inconsistent for create document. Apply Supabase migrations 001-009 in order and verify migration 009 completed.",
+        "Database schema or existing data is inconsistent for create document. Apply supabase/schema.sql.",
     });
   });
 
