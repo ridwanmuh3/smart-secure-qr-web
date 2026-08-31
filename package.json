@@ -13,7 +13,14 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "vue-tsc --noEmit",
     "bench": "node --import tsx --expose-gc benchmarks/pipeline.ts",
-    "bench:crypto": "node --import tsx benchmarks/crypto-algos.ts"
+    "bench:crypto": "node --import tsx benchmarks/crypto-algos.ts",
+    "docker:build": "docker compose build --no-cache nuxt-app",
+    "docker:build:fast": "docker compose build nuxt-app",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f --tail=100",
+    "docker:ps": "docker compose ps",
+    "docker:clean": "docker image prune -f && rm -rf .nuxt .output"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.103",

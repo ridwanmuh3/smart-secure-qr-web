@@ -166,12 +166,6 @@ Requires `DOMAIN`, `SUPABASE_URL`, and a Supabase secret key in your shell/`.env
 | `not_yet_valid` after issuing | Wait until `valid_from` time passes |
 | `replay_blocked` on valid link | Rescan QR to get fresh one-time token |
 
-## Research
-
-Research roadmap and evaluation methodology: [`RESEARCH.md`](RESEARCH.md)
-
-Clone detection details: [`README_CONTEXT_AWARE_SLIDING_WINDOW.md`](README_CONTEXT_AWARE_SLIDING_WINDOW.md)
-
 ## License
 
 MIT License — Copyright (c) 2026 FAST Research Group

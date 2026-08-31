@@ -55,7 +55,6 @@ Unlike static QR systems that embed raw data, this system generates dynamic QR c
 - Performance benchmarks in `benchmarks/`
 - Docker/Caddy deployment configuration
 - Netlify deployment configuration
-- Research documentation in `RESEARCH.md` and `README_CONTEXT_AWARE_SLIDING_WINDOW.md`
 
 ## Product Principles
 
