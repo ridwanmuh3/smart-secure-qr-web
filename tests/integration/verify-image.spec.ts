@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair } from "../../server/utils/crypto.js";
 import { generateQRBuffer, readQRFromImage } from "../../server/utils/qr.js";
 import { isValidUuid, parseSecureId } from "../../server/utils/security.js";
@@ -19,7 +19,7 @@ const { verifySecureId } = await import("../../server/services/verification");
 
 // Mirrors server/api/verifier/verify-image.post.ts: decode the QR image,
 // parse the secure_id out of its content, then verify.
-async function verifyUploadedImage(db: FakeSupabaseDB, imageBuffer: Buffer) {
+async function verifyUploadedImage(db: FakeDatabase, imageBuffer: Buffer) {
   const qrData = await readQRFromImage(imageBuffer);
   if (!qrData) return { data: { status: "invalid_qr" } };
   const secureId = parseSecureId(qrData);
@@ -33,7 +33,7 @@ async function verifyUploadedImage(db: FakeSupabaseDB, imageBuffer: Buffer) {
 
 describe("verify-image flow (QR image upload)", () => {
   async function issue() {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     const keyPairId = randomUUID();
     db.seed("key_pairs", [
@@ -90,13 +90,13 @@ describe("verify-image flow (QR image upload)", () => {
       .png()
       .toBuffer();
 
-    const result = await verifyUploadedImage(new FakeSupabaseDB(), blank);
+    const result = await verifyUploadedImage(new FakeDatabase(), blank);
     expect(result.data.status).toBe("invalid_qr");
   });
 
   it("reports invalid_uuid when the QR content has no UUID pattern", async () => {
     const qr = await generateQRBuffer("not-a-uuid-payload");
-    const result = await verifyUploadedImage(new FakeSupabaseDB(), qr);
+    const result = await verifyUploadedImage(new FakeDatabase(), qr);
     expect(result.data.status).toBe("invalid_uuid");
   });
 });

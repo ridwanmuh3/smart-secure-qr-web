@@ -1,4 +1,4 @@
-import { getSupabaseClient } from "~~/server/utils/supabase";
+import { getDatabase } from "~~/server/utils/db";
 import { isValidUuid } from "~~/server/utils/security";
 import { validateSignerProfile } from "#shared/utils/signer-profile";
 import { generateSignedDocument } from "~~/server/services/issuer";
@@ -73,7 +73,7 @@ async function handleGenerate(event: any) {
 
   const baseUrl = process.env.NUXT_PUBLIC_BASE_URL || getRequestURL(event).origin;
 
-  return await generateSignedDocument(getSupabaseClient(), {
+  return await generateSignedDocument(getDatabase(), {
     keyPairId,
     validFromDate,
     validUntilDate,

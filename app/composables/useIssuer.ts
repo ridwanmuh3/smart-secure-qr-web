@@ -99,7 +99,7 @@ export function useIssuer() {
       console.error("Failed to load keys:", e);
       error.value = getRequestError(
         e,
-        "Failed to load signing keys. Check deployed API and Supabase environment variables.",
+        "Failed to load signing keys. Check deployed API and Neon database environment variables.",
       );
     }
   }

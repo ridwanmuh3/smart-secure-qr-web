@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "~~/server/utils/db";
 import { hashSHA3, sign } from "~~/server/utils/crypto";
 import { tlockEncrypt } from "~~/server/utils/tlock";
 import { generateQRBase64, generateQRBuffer } from "~~/server/utils/qr";
@@ -28,7 +28,7 @@ export interface GenerateDocumentInput {
 
 /** Sign, time-lock, QR-embed, and store an issuer document. */
 export async function generateSignedDocument(
-  client: SupabaseClient,
+  db: Database,
   input: GenerateDocumentInput,
 ) {
   const {
@@ -45,15 +45,9 @@ export async function generateSignedDocument(
   const [keyResult, qrBase64] = await Promise.all([
     (async () => {
       try {
-        return await client
-          .from("key_pairs")
-          .select("public_key, private_key, fingerprint")
-          .eq("id", keyPairId)
-          .eq("owner_id", SHARED_WORKSPACE_ID)
-          .is("revoked_at", null)
-          .single();
+        return { keyRow: await db.findActiveSigningKey(keyPairId, SHARED_WORKSPACE_ID), error: null };
       } catch (error: any) {
-        return { data: null, error };
+        return { keyRow: null, error };
       }
     })(),
     generateQRBase64(qrContent).catch((error) => {
@@ -64,11 +58,8 @@ export async function generateSignedDocument(
 
   if (!qrBase64) return fail("Failed to generate QR image", 500);
 
-  const { data: keyRow, error: keyErr } = keyResult;
-  if (keyErr) {
-    if (keyErr.code === "PGRST116") return fail("Key pair not found", 404);
-    return failDatabase(keyErr, "load signing key");
-  }
+  const { keyRow, error: keyErr } = keyResult;
+  if (keyErr) return failDatabase(keyErr, "load signing key");
   if (!keyRow) return fail("Key pair not found", 404);
   if (!keyRow.private_key) return fail("Key pair has no private key", 422);
 
@@ -135,10 +126,9 @@ export async function generateSignedDocument(
     return fail("Signing key is invalid. Create or import a new private key.", 422);
   }
 
-  // 6. Store in Supabase
-  let insertResult;
+  // 6. Store in Neon Postgres
   try {
-    insertResult = await client.from("qr_payloads").insert({
+    await db.insertQrPayload({
       secure_id: secureId,
       document_hash: documentHash,
       file_name: fileName,
@@ -161,8 +151,6 @@ export async function generateSignedDocument(
   } catch (error: any) {
     return failDatabase(error, "create document");
   }
-  const { error: insertErr } = insertResult;
-  if (insertErr) return failDatabase(insertErr, "create document");
 
   return ok({
     secure_id: secureId,

@@ -1,5 +1,5 @@
 import { createKey } from "~~/server/services/keys";
-import { getSupabaseClient } from "~~/server/utils/supabase";
+import { getDatabase } from "~~/server/utils/db";
 
 /** Handle key creation by rotating active key and storing a new P-256 pair. */
 export default defineEventHandler(async (event) => {
@@ -8,5 +8,5 @@ export default defineEventHandler(async (event) => {
   if (!name) return fail("Key name is required");
   if (name.length > 80) return fail("Key name too long (max 80 chars)", 422);
 
-  return createKey(getSupabaseClient(), name);
+  return createKey(getDatabase(), name);
 });

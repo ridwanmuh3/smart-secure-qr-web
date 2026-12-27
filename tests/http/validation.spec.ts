@@ -3,7 +3,7 @@ import { setup, $fetch } from "@nuxt/test-utils/e2e";
 
 /**
  * Real HTTP surface via an actual Nitro server (not a mocked module graph).
- * Scoped to validation that runs before any Supabase call, so these pass
+ * Scoped to validation that runs before any database call, so these pass
  * with no database configured, deeper DB-dependent behavior is covered by
  * the service-level specs in tests/integration/ against a fake client.
  */

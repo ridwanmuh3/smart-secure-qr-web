@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "~~/server/utils/db";
 import { verify as ecdsaVerify } from "~~/server/utils/crypto";
 import { tlockDecrypt } from "~~/server/utils/tlock";
 import { fingerprintScanSource, isValidToken } from "~~/server/utils/security";
@@ -60,7 +60,7 @@ function buildBaseInfo(payload: QRPayloadRow, publicKeyB64: string, risk: {
 
 /** Verify a secure QR payload through replay, clone, time, signature, and hash checks. */
 export async function verifySecureId(
-  client: SupabaseClient,
+  db: Database,
   secureId: string,
   sourceIP: string,
   options: VerifySecureIdOptions = {},
@@ -68,22 +68,14 @@ export async function verifySecureId(
   const requireToken = options.requireToken ?? true;
 
   // 1. Fetch payload
-  const { data: payloadData, error } = await client
-    .from("qr_payloads")
-    .select(
-      [
-        "secure_id", "document_hash", "file_name", "file_size",
-        "encrypted_payload", "outer_signature", "timestamp", "key_pair_id",
-        "public_key", "metadata", "signer_name", "signer_role",
-        "organization_name", "signer_email", "valid_from", "valid_until",
-        "created_at",
-      ].join(", "),
-    )
-    .eq("secure_id", secureId)
-    .single();
-  const payload = payloadData as QRPayloadRow | null;
+  let payload: QRPayloadRow | null = null;
+  try {
+    payload = await db.findQrPayload(secureId);
+  } catch {
+    payload = null;
+  }
 
-  if (error || !payload) {
+  if (!payload) {
     return ok<VerificationResult>({
       status: "error",
       message: "QR code not found in database",
@@ -100,18 +92,16 @@ export async function verifySecureId(
         message: "Public key not found",
       });
     }
-    const { data: keyRow } = await client
-      .from("key_pairs")
-      .select("public_key")
-      .eq("id", payload.key_pair_id)
-      .single();
-    if (!keyRow?.public_key) {
+    const keyPublicKey = await db
+      .findPublicKeyByKeyPairId(payload.key_pair_id)
+      .catch(() => null);
+    if (!keyPublicKey) {
       return ok<VerificationResult>({
         status: "error",
         message: "Public key not found",
       });
     }
-    publicKeyB64 = keyRow.public_key;
+    publicKeyB64 = keyPublicKey;
   }
 
   // 2. Token validation (replay protection) — must happen before risk scoring.
@@ -127,16 +117,11 @@ export async function verifySecureId(
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
     // Atomic consume: only one request can claim the token.
-    const { data: consumeRows } = await client
-      .from("verification_tokens")
-      .update({ consumed_at: nowIso })
-      .eq("secure_id", secureId)
-      .eq("token_hash", tokenHash)
-      .is("consumed_at", null)
-      .gt("expires_at", nowIso)
-      .select("id");
+    const consumed = await db
+      .consumeVerificationToken(secureId, tokenHash, nowIso)
+      .catch(() => false);
 
-    if (!consumeRows?.length) {
+    if (!consumed) {
       return ok<VerificationResult>({
         status: "replay_blocked",
         message: "Invalid, expired, or already-used token. Please rescan the QR code.",
@@ -153,17 +138,15 @@ export async function verifySecureId(
 
   if (!options.skipScanLog) {
     const sourceFingerprint = fingerprintScanSource(secureId, sourceIP);
-    const { data: riskRows, error: riskError } = await client.rpc("record_qr_scan", {
-      p_secure_id: secureId,
-      p_source_fingerprint: sourceFingerprint,
-    });
-    if (riskError) {
+    let scanRisk: ScanRiskRow | null;
+    try {
+      scanRisk = await db.recordQrScan(secureId, sourceFingerprint);
+    } catch (error: any) {
       return ok<VerificationResult>({
         status: "error",
-        message: `Failed to record scan risk: ${riskError.message}`,
+        message: `Failed to record scan risk: ${error.message}`,
       });
     }
-    const scanRisk = (Array.isArray(riskRows) ? riskRows[0] : riskRows) as ScanRiskRow | undefined;
     scanCount = scanRisk?.scan_count || 0;
     uniqueSourceCount = scanRisk?.unique_source_count || 0;
     cloneRiskScore = scanRisk?.clone_risk_score || 0;

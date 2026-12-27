@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair, sign } from "../../server/utils/crypto.js";
 
 // The issuer/verification services import tlockEncrypt/tlockDecrypt from
@@ -26,7 +26,7 @@ async function dummyPdf(): Promise<Buffer> {
 }
 
 describe("issuer -> verifier pipeline", () => {
-  let db: FakeSupabaseDB;
+  let db: FakeDatabase;
   let keyPairId: string;
   let privateKeyB64: string;
 
@@ -37,7 +37,7 @@ describe("issuer -> verifier pipeline", () => {
   });
 
   function seedActiveKey() {
-    db = new FakeSupabaseDB();
+    db = new FakeDatabase();
     db.seed("key_pairs", [
       {
         id: keyPairId,

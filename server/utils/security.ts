@@ -53,9 +53,6 @@ export function normalizeScanSource(sourceIP: string): string {
 export function fingerprintScanSource(secureId: string, sourceIP: string): string {
   const secret =
     process.env.NUXT_SCAN_FINGERPRINT_SECRET ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
     'development-scan-fingerprint-secret'
 
   const normalized = normalizeScanSource(sourceIP)

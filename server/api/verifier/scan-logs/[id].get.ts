@@ -1,5 +1,5 @@
 import type { ScanLog } from '#shared/types'
-import { getSupabaseClient } from '~~/server/utils/supabase'
+import { getDatabase } from '~~/server/utils/db'
 import { SHARED_WORKSPACE_ID } from '~~/server/utils/workspace'
 
 /** Return scan log rows for a shared workspace document. */
@@ -7,23 +7,10 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) return fail('Secure ID required')
 
-  const client = getSupabaseClient()
-  const { data: payload } = await client
-    .from('qr_payloads')
-    .select('secure_id')
-    .eq('secure_id', id)
-    .eq('owner_id', SHARED_WORKSPACE_ID)
-    .maybeSingle()
+  const db = getDatabase()
+  const owned = await db.findOwnedQrPayload(id, SHARED_WORKSPACE_ID)
+  if (!owned) return fail('Document not found', 404)
 
-  if (!payload) return fail('Document not found', 404)
-
-  const { data, error } = await client
-    .from('scan_logs')
-    .select('id, secure_id, scanned_at, source_ip, source_fingerprint')
-    .eq('secure_id', id)
-    .order('scanned_at', { ascending: false })
-
-  if (error) return fail(error.message)
-
+  const data = await db.listScanLogs(id)
   return ok(data as ScanLog[])
 })

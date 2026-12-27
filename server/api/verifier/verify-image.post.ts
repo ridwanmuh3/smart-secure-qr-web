@@ -1,7 +1,7 @@
 import { readQRFromImage } from "~~/server/utils/qr";
 import { verifySecureId } from "~~/server/services/verification";
 import { isValidUuid, parseSecureId } from "~~/server/utils/security";
-import { getSupabaseClient } from "~~/server/utils/supabase";
+import { getDatabase } from "~~/server/utils/db";
 import {
   MAX_BINARY_UPLOAD_BYTES,
   MAX_BINARY_UPLOAD_LABEL,
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!isValidUuid(secureId)) return fail("QR payload is invalid", 422);
 
   const sourceIP = getClientIP(event);
-  return await verifySecureId(getSupabaseClient(), secureId, sourceIP, {
+  return await verifySecureId(getDatabase(), secureId, sourceIP, {
     requireToken: false,
     skipScanLog: true,   // QR image upload ≠ physical QR scan; do not count
   });

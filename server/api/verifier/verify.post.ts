@@ -1,5 +1,5 @@
 import { isValidUuid, parseSecureId } from "~~/server/utils/security";
-import { getSupabaseClient } from "~~/server/utils/supabase";
+import { getDatabase } from "~~/server/utils/db";
 import { verifySecureId } from "~~/server/services/verification";
 
 /** Handle direct verification requests that submit secure_id and one-time token. */
@@ -22,5 +22,5 @@ export default defineEventHandler(async (event) => {
   if (!secureId || !isValidUuid(secureId)) return fail("secure_id is invalid");
 
   const sourceIP = getClientIP(event);
-  return await verifySecureId(getSupabaseClient(), secureId, sourceIP, { token });
+  return await verifySecureId(getDatabase(), secureId, sourceIP, { token });
 });

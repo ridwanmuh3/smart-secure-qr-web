@@ -12,16 +12,12 @@ dist
 .DS_Store
 .nuxtrc
 benchmarks/dataset
-supabase/*
-!supabase/migrations/
-!supabase/migrations/*.sql
 
 # Test output
 coverage
 .vitest
 
-# AI assistant / agent state, kept out of a repo that has already leaked
-# local CLI state once (supabase/.temp). Drop the CLAUDE.md/AGENTS.md lines
+# AI assistant / agent state kept out of the repo. Drop the CLAUDE.md/AGENTS.md lines
 # if this project later wants to commit shared assistant instructions.
 .claude/
 .claude/settings.local.json
@@ -36,3 +32,4 @@ AGENTS.md
 .github/copilot-instructions.md
 .gemini/
 .codex/
+.neon

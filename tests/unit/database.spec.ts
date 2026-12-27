@@ -6,33 +6,31 @@ describe("database: error classification", () => {
     expect(
       classifyDatabaseError(
         {
-          code: "PGRST204",
-          message:
-            "Could not find the 'public_key' column of 'qr_payloads' in the schema cache",
+          code: "42P01",
+          message: 'relation "qr_payloads" does not exist',
         },
         "create document",
       ),
     ).toEqual({
       statusCode: 503,
       message:
-        "Database schema is outdated for create document. Apply supabase/schema.sql.",
+        "Database schema is outdated for create document. Apply db/schema.sql.",
     });
   });
 
-  it("reports RLS failure as server credential error", () => {
+  it("reports permission failures as database privilege error", () => {
     expect(
       classifyDatabaseError(
         {
           code: "42501",
-          message:
-            "new row violates row-level security policy for table qr_payloads",
+          message: "permission denied for table qr_payloads",
         },
         "create document",
       ),
     ).toEqual({
       statusCode: 503,
       message:
-        "Supabase server credential lacks service-role access for create document.",
+        "Neon database role lacks required privileges for create document.",
     });
   });
 
@@ -62,27 +60,27 @@ describe("database: error classification", () => {
     ).toEqual({
       statusCode: 503,
       message:
-        "Database schema or existing data is inconsistent for create document. Apply supabase/schema.sql.",
+        "Database schema or existing data is inconsistent for create document. Apply db/schema.sql.",
     });
   });
 
-  it("reports invalid Supabase credential as service unavailable", () => {
+  it("reports invalid Neon credentials as service unavailable", () => {
     expect(
       classifyDatabaseError(
         {
-          code: "PGRST301",
-          message: "No suitable key or wrong key type",
+          code: "28P01",
+          message: "password authentication failed for user 'neondb_owner'",
         },
         "create document",
       ),
     ).toEqual({
       statusCode: 503,
       message:
-        "Supabase server credential is invalid for create document. Configure a secret or service-role key.",
+        "Neon database credentials are invalid for create document. Check DATABASE_URL.",
     });
   });
 
-  it("reports Supabase network failures as service unavailable", () => {
+  it("reports Neon network failures as service unavailable", () => {
     expect(
       classifyDatabaseError(
         { message: "TypeError: fetch failed" },
@@ -90,7 +88,7 @@ describe("database: error classification", () => {
       ),
     ).toEqual({
       statusCode: 503,
-      message: "Supabase is unreachable while trying to create document.",
+      message: "Neon database is unreachable while trying to create document.",
     });
   });
 
@@ -138,7 +136,7 @@ describe("database: failDatabase", () => {
       let caught: any;
       try {
         failDatabase(
-          { code: "42501", message: "row-level security violation", details: "d", hint: "h" },
+          { code: "42501", message: "permission denied", details: "d", hint: "h" },
           "create document",
         );
       } catch (e) {
@@ -147,7 +145,7 @@ describe("database: failDatabase", () => {
 
       expect(caught.statusCode).toBe(503);
       expect(caught.statusMessage).toBe(
-        "Supabase server credential lacks service-role access for create document.",
+        "Neon database role lacks required privileges for create document.",
       );
       expect(logSpy).toHaveBeenCalledWith(
         "Database error during create document:",

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair, importPrivateKeyPEM, publicKeyToPEM, privateKeyToPEM } from "../../server/utils/crypto.js";
 import {
   listKeys,
@@ -12,10 +12,10 @@ import {
 } from "../../server/services/keys";
 
 describe("keys service", () => {
-  let db: FakeSupabaseDB;
+  let db: FakeDatabase;
 
   beforeEach(() => {
-    db = new FakeSupabaseDB();
+    db = new FakeDatabase();
   });
 
   it("createKey rotates out the previous active key", async () => {

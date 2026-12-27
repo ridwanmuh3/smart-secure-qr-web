@@ -1,5 +1,5 @@
 import { isValidUuid } from '~~/server/utils/security'
-import { getSupabaseClient } from '~~/server/utils/supabase'
+import { getDatabase } from '~~/server/utils/db'
 import { issueScanToken } from '~~/server/services/scan-token'
 
 /** Handle scanned QR redirect and issue a one-time verification token. */
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const sourceIP = getClientIP(event)
-  const result = await issueScanToken(getSupabaseClient(), id, sourceIP)
+  const result = await issueScanToken(getDatabase(), id, sourceIP)
 
   if (!result.found) {
     return sendRedirect(event, `/verify/${id}`, 302)

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair } from "../../server/utils/crypto.js";
 
 vi.mock("~~/server/utils/tlock", async () => {
@@ -22,12 +22,12 @@ async function dummyPdf(): Promise<Buffer> {
 }
 
 describe("replay + clone risk", () => {
-  let db: FakeSupabaseDB;
+  let db: FakeDatabase;
   let keyPairId: string;
 
   async function issueDocument() {
     keyPairId = randomUUID();
-    db = new FakeSupabaseDB();
+    db = new FakeDatabase();
     const kp = await generateKeyPair();
     db.seed("key_pairs", [
       {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair } from "../../server/utils/crypto.js";
 
 vi.mock("~~/server/utils/tlock", async () => {
@@ -36,7 +36,7 @@ function baseInput(overrides: Partial<Parameters<typeof generateSignedDocument>[
 
 describe("issuer service: error paths", () => {
   it("propagates a database error while loading the signing key", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     db.forceNextError("key_pairs", "select");
     await expect(
       generateSignedDocument(db.asClient(), baseInput({ keyPairId: randomUUID() })),
@@ -44,7 +44,7 @@ describe("issuer service: error paths", () => {
   });
 
   it("reports 404 when the key pair does not exist", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     await expect(
       generateSignedDocument(db.asClient(), baseInput({ keyPairId: randomUUID() })),
     ).rejects.toMatchObject({ statusCode: 404 });
@@ -52,7 +52,7 @@ describe("issuer service: error paths", () => {
 
   it("reports 422 when the stored key pair has no private key", async () => {
     const keyPairId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     db.seed("key_pairs", [
       {
@@ -72,7 +72,7 @@ describe("issuer service: error paths", () => {
 
   it("reports 422 when embedding the QR into a corrupt PDF fails", async () => {
     const keyPairId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     db.seed("key_pairs", [
       {
@@ -99,7 +99,7 @@ describe("issuer service: error paths", () => {
 
   it("reports 422 when the stored private key is malformed and signing throws", async () => {
     const keyPairId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     db.seed("key_pairs", [
       {
@@ -119,7 +119,7 @@ describe("issuer service: error paths", () => {
 
   it("propagates a database error while storing the signed document", async () => {
     const keyPairId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     db.seed("key_pairs", [
       {

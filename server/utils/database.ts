@@ -4,6 +4,7 @@ interface DatabaseError {
   code?: string
   message?: string
   details?: string
+  detail?: string
   hint?: string
 }
 
@@ -12,41 +13,42 @@ interface DatabaseFailure {
   message: string
 }
 
-/** Convert Supabase/PostgREST failures into actionable server responses. */
+/** Convert Postgres/Neon failures into actionable server responses. */
 export function classifyDatabaseError(
   error: DatabaseError,
   operation: string,
 ): DatabaseFailure {
   const code = error.code || ''
-  const detail = `${error.message || ''} ${error.details || ''}`.toLowerCase()
+  const detail = `${error.message || ''} ${error.details || ''} ${error.detail || ''}`.toLowerCase()
 
   if (
-    ['PGRST202', 'PGRST204', '42P01', '42703', '42883'].includes(code) ||
+    ['42P01', '42703', '42883', '42P13'].includes(code) ||
     detail.includes('schema cache') ||
     detail.includes('does not exist')
   ) {
     return {
       statusCode: 503,
       message:
-        `Database schema is outdated for ${operation}. Apply supabase/schema.sql.`,
+        `Database schema is outdated for ${operation}. Apply db/schema.sql.`,
     }
   }
 
   if (
-    ['PGRST300', 'PGRST301', 'PGRST302'].includes(code) ||
+    ['28P01', '28000'].includes(code) ||
+    detail.includes('password authentication failed') ||
     detail.includes('invalid api key') ||
     detail.includes('invalid jwt') ||
-    detail.includes('jwt expired') ||
-    detail.includes('wrong key type')
+    detail.includes('jwt expired')
   ) {
     return {
       statusCode: 503,
       message:
-        `Supabase server credential is invalid for ${operation}. Configure a secret or service-role key.`,
+        `Neon database credentials are invalid for ${operation}. Check DATABASE_URL.`,
     }
   }
 
   if (
+    ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNRESET'].includes(code) ||
     detail.includes('fetch failed') ||
     detail.includes('failed to fetch') ||
     detail.includes('network') ||
@@ -54,7 +56,7 @@ export function classifyDatabaseError(
   ) {
     return {
       statusCode: 503,
-      message: `Supabase is unreachable while trying to ${operation}.`,
+      message: `Neon database is unreachable while trying to ${operation}.`,
     }
   }
 
@@ -62,19 +64,18 @@ export function classifyDatabaseError(
     return {
       statusCode: 503,
       message:
-        `Database schema or existing data is inconsistent for ${operation}. Apply supabase/schema.sql.`,
+        `Database schema or existing data is inconsistent for ${operation}. Apply db/schema.sql.`,
     }
   }
 
   if (
     code === '42501' ||
-    detail.includes('row-level security') ||
     detail.includes('permission denied')
   ) {
     return {
       statusCode: 503,
       message:
-        `Supabase server credential lacks service-role access for ${operation}.`,
+        `Neon database role lacks required privileges for ${operation}.`,
     }
   }
 
@@ -113,7 +114,7 @@ export function failDatabase(error: DatabaseError, operation: string): never {
   console.error(`Database error during ${operation}:`, {
     code: error.code,
     message: error.message,
-    details: error.details,
+    details: error.details || error.detail,
     hint: error.hint,
   })
   return fail(failure.message, failure.statusCode)

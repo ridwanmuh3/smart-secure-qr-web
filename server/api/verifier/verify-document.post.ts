@@ -2,7 +2,7 @@ import { extractSecureIdFromPDF } from "~~/server/utils/pdf";
 import { verifySecureId } from "~~/server/services/verification";
 import { hashSHA3 } from "~~/server/utils/crypto";
 import { isValidUuid } from "~~/server/utils/security";
-import { getSupabaseClient } from "~~/server/utils/supabase";
+import { getDatabase } from "~~/server/utils/db";
 import {
   MAX_BINARY_UPLOAD_BYTES,
   MAX_BINARY_UPLOAD_LABEL,
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   const uploadedDocumentHash = hashSHA3(fileBuffer);
 
   const sourceIP = getClientIP(event);
-  return await verifySecureId(getSupabaseClient(), secureId, sourceIP, {
+  return await verifySecureId(getDatabase(), secureId, sourceIP, {
     expectedDocumentHash: uploadedDocumentHash,
     requireToken: false,
     skipScanLog: true, // document upload ≠ physical QR scan; do not count

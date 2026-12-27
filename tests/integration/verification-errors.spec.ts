@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair, sign } from "../../server/utils/crypto.js";
 
 vi.mock("~~/server/utils/tlock", async () => {
@@ -22,7 +22,7 @@ async function dummyPdf(): Promise<Buffer> {
   return Buffer.from(await pdf.save());
 }
 
-async function issue(db: FakeSupabaseDB, keyPairId: string) {
+async function issue(db: FakeDatabase, keyPairId: string) {
   const kp = await generateKeyPair();
   db.seed("key_pairs", [
     {
@@ -60,7 +60,7 @@ async function issue(db: FakeSupabaseDB, keyPairId: string) {
 
 describe("verification service: error paths", () => {
   it("reports status error when secure_id has no public_key snapshot and no key_pair_id", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const secureId = randomUUID();
     db.seed("qr_payloads", [
       {
@@ -92,7 +92,7 @@ describe("verification service: error paths", () => {
   });
 
   it("reports status error when the key_pair_id fallback lookup finds no public_key", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const secureId = randomUUID();
     const keyPairId = randomUUID();
     db.seed("key_pairs", [{ id: keyPairId, public_key: null }]);
@@ -126,7 +126,7 @@ describe("verification service: error paths", () => {
   });
 
   it("reports status error when the scan-risk RPC fails", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const keyPairId = randomUUID();
     const { secureId } = await issue(db, keyPairId);
     db.setRpcHandler("record_qr_scan", () => ({
@@ -142,7 +142,7 @@ describe("verification service: error paths", () => {
   });
 
   it("reports not_yet_valid when the tlock round has not been published despite valid_from having passed", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const keyPairId = randomUUID();
     const { secureId } = await issue(db, keyPairId);
     const row = db.rows("qr_payloads").find((r) => r.secure_id === secureId)!;
@@ -172,7 +172,7 @@ describe("verification service: error paths", () => {
   });
 
   it("reports tampered when the decrypted inner payload is too short", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const keyPairId = randomUUID();
     const { secureId, kp } = await issue(db, keyPairId);
     const row = db.rows("qr_payloads").find((r) => r.secure_id === secureId)!;
@@ -194,7 +194,7 @@ describe("verification service: error paths", () => {
   });
 
   it("reports tampered when the stored document_hash no longer matches the signed inner hash", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const keyPairId = randomUUID();
     const { secureId } = await issue(db, keyPairId);
     const row = db.rows("qr_payloads").find((r) => r.secure_id === secureId)!;

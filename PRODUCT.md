@@ -35,7 +35,7 @@ Unlike static QR systems that embed raw data, this system generates dynamic QR c
 - PDF QR embedding with configurable position
 - 4 MB upload limit (Netlify constraint)
 - Shared workspace model (single active key pair, no user authentication)
-- Supabase PostgreSQL database with Row Level Security
+- Neon Postgres database accessed server-side via DATABASE_URL
 - TypeScript, Nuxt 4, Tailwind CSS v4
 
 ## Brand Commitments
@@ -50,7 +50,7 @@ Unlike static QR systems that embed raw data, this system generates dynamic QR c
 ## Evidence on Hand
 
 - Full working application with issuer, verifier, and key management interfaces
-- 9 database migrations in `supabase/migrations/`
+- Consolidated schema in `db/schema.sql` applied with `npm run db:migrate`
 - 23 test files (unit, integration, HTTP)
 - Performance benchmarks in `benchmarks/`
 - Docker/Caddy deployment configuration

@@ -1,5 +1,5 @@
 import { importKey } from '~~/server/services/keys'
-import { getSupabaseClient } from '~~/server/utils/supabase'
+import { getDatabase } from '~~/server/utils/db'
 
 /** Handle PEM key imports and normalize them into database storage format. */
 export default defineEventHandler(async (event) => {
@@ -18,5 +18,5 @@ export default defineEventHandler(async (event) => {
   if (!pem) return fail('PEM file is required')
   if (pem.length > 20000) return fail('PEM payload too large', 413)
 
-  return importKey(getSupabaseClient(), { name, keyType, pem })
+  return importKey(getDatabase(), { name, keyType, pem })
 })

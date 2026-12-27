@@ -1,5 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { KeyPairRow } from "#shared/types";
+import type { Database } from "~~/server/utils/db";
 import {
   generateKeyPair,
   computeFingerprint,
@@ -13,64 +12,44 @@ import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
 import { ok, fail } from "~~/server/utils/response";
 
 /** List shared workspace key metadata without exposing private key bytes. */
-export async function listKeys(client: SupabaseClient) {
-  const { data, error } = await client
-    .from("key_pairs")
-    .select("id, name, fingerprint, is_default, private_key, created_at, revoked_at")
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .order("created_at", { ascending: false });
-
-  if (error) return fail(error.message);
-
-  return ok(
-    (data as KeyPairRow[]).map((k) => ({
-      id: k.id,
-      name: k.name,
-      fingerprint: k.fingerprint,
-      is_default: k.is_default,
-      has_private_key: !!k.private_key,
-      created_at: k.created_at,
-      revoked_at: k.revoked_at || null,
-    })),
-  );
-}
-
-/** Revoke every active key in the shared workspace so exactly one stays active. */
-async function rotateActiveKey(client: SupabaseClient) {
-  await client
-    .from("key_pairs")
-    .update({
-      revoked_at: new Date().toISOString(),
-      is_default: false,
-      revoked_reason: "rotated",
-    })
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .is("revoked_at", null);
+export async function listKeys(db: Database) {
+  try {
+    const rows = await db.listKeyPairs(SHARED_WORKSPACE_ID);
+    return ok(
+      rows.map((k) => ({
+        id: k.id,
+        name: k.name,
+        fingerprint: k.fingerprint,
+        is_default: k.is_default,
+        has_private_key: !!k.private_key,
+        created_at: k.created_at,
+        revoked_at: k.revoked_at || null,
+      })),
+    );
+  } catch (error: any) {
+    return fail(error.message);
+  }
 }
 
 /** Generate a new P-256 key pair, rotate out the previous active key, and store it. */
-export async function createKey(client: SupabaseClient, name: string) {
+export async function createKey(db: Database, name: string) {
   const keys = await generateKeyPair();
   const fingerprint = computeFingerprint(keys.publicKeyB64);
 
-  await rotateActiveKey(client);
-
-  const { data, error } = await client
-    .from("key_pairs")
-    .insert({
+  try {
+    const data = await db.createKeyWithRotation({
       name,
       public_key: keys.publicKeyB64,
       private_key: keys.privateKeyB64,
       fingerprint,
       owner_id: SHARED_WORKSPACE_ID,
-      is_default: true,
-    })
-    .select("id, name, fingerprint, is_default, created_at")
-    .single();
+      rotated_at: new Date().toISOString(),
+    });
 
-  if (error) return fail(error.message);
-
-  return ok({ ...data, has_private_key: true });
+    return ok({ ...data, has_private_key: true });
+  } catch (error: any) {
+    return fail(error.message);
+  }
 }
 
 export interface ImportKeyInput {
@@ -80,7 +59,7 @@ export interface ImportKeyInput {
 }
 
 /** Import a public or private PEM key, rotate out the previous active key, and store it. */
-export async function importKey(client: SupabaseClient, input: ImportKeyInput) {
+export async function importKey(db: Database, input: ImportKeyInput) {
   const { name, keyType, pem } = input;
   let publicKeyB64: string;
   let privateKeyB64: string | null = null;
@@ -96,36 +75,30 @@ export async function importKey(client: SupabaseClient, input: ImportKeyInput) {
 
   const fingerprint = computeFingerprint(publicKeyB64);
 
-  await rotateActiveKey(client);
-
-  const { data, error } = await client
-    .from("key_pairs")
-    .insert({
+  try {
+    const data = await db.createKeyWithRotation({
       name,
       public_key: publicKeyB64,
       private_key: privateKeyB64,
       fingerprint,
       owner_id: SHARED_WORKSPACE_ID,
-      is_default: true,
-    })
-    .select("id, name, fingerprint, is_default, created_at")
-    .single();
+      rotated_at: new Date().toISOString(),
+    });
 
-  if (error) return fail(error.message);
-
-  return ok({ ...data, has_private_key: !!privateKeyB64 });
+    return ok({ ...data, has_private_key: !!privateKeyB64 });
+  } catch (error: any) {
+    return fail(error.message);
+  }
 }
 
 /** Revoke an active key, or permanently remove an already-revoked key. */
-export async function removeKey(client: SupabaseClient, id: string, permanent: boolean) {
-  const { data: key, error: lookupError } = await client
-    .from("key_pairs")
-    .select("id, revoked_at")
-    .eq("id", id)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .maybeSingle();
-
-  if (lookupError) return failDatabase(lookupError, "find managed key");
+export async function removeKey(db: Database, id: string, permanent: boolean) {
+  let key: { id: string; revoked_at: string | null } | null;
+  try {
+    key = await db.findKeyForRemove(id, SHARED_WORKSPACE_ID);
+  } catch (error: any) {
+    return failDatabase(error, "find managed key");
+  }
   if (!key) return fail("Key not found", 404);
 
   if (permanent) {
@@ -133,22 +106,18 @@ export async function removeKey(client: SupabaseClient, id: string, permanent: b
       return fail("Only revoked keys can be removed permanently", 409);
     }
 
-    const { data: removedKey, error: removeError } = await client
-      .from("key_pairs")
-      .delete()
-      .eq("id", id)
-      .eq("owner_id", SHARED_WORKSPACE_ID)
-      .not("revoked_at", "is", null)
-      .select("id")
-      .maybeSingle();
-
-    if (removeError?.code === "23503") {
-      return fail(
-        "Database schema is outdated for removing keys. Apply Supabase migration 009.",
-        503,
-      );
+    let removedKey: { id: string } | null;
+    try {
+      removedKey = await db.deleteRevokedKey(id, SHARED_WORKSPACE_ID);
+    } catch (error: any) {
+      if (error?.code === "23503") {
+        return fail(
+          "Database schema is outdated for removing keys. Apply db/schema.sql.",
+          503,
+        );
+      }
+      return failDatabase(error, "remove revoked key");
     }
-    if (removeError) return failDatabase(removeError, "remove revoked key");
     if (!removedKey) return fail("Revoked key not found", 404);
 
     return ok({ removed: true });
@@ -156,71 +125,53 @@ export async function removeKey(client: SupabaseClient, id: string, permanent: b
 
   if (key.revoked_at) return fail("Key is already revoked", 409);
 
-  const { data: revokedKey, error: revokeError } = await client
-    .from("key_pairs")
-    .update({
-      revoked_at: new Date().toISOString(),
-      is_default: false,
-      revoked_reason: "revoked",
-    })
-    .eq("id", id)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .is("revoked_at", null)
-    .select("id")
-    .maybeSingle();
-
-  if (revokeError) return failDatabase(revokeError, "revoke key");
+  let revokedKey: { id: string } | null;
+  try {
+    revokedKey = await db.revokeKey(id, SHARED_WORKSPACE_ID, new Date().toISOString());
+  } catch (error: any) {
+    return failDatabase(error, "revoke key");
+  }
   if (!revokedKey) return fail("Active key not found", 404);
 
   return ok({ revoked: true });
 }
 
 /** Mark one active owned key as default for issuer workflows. */
-export async function setDefaultKey(client: SupabaseClient, id: string) {
-  // Clear all defaults
-  await client
-    .from("key_pairs")
-    .update({ is_default: false })
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .is("revoked_at", null);
-
-  // Set the new default
-  const { error } = await client
-    .from("key_pairs")
-    .update({ is_default: true })
-    .eq("id", id)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .is("revoked_at", null);
-  if (error) return fail(error.message);
+export async function setDefaultKey(db: Database, id: string) {
+  try {
+    await db.setDefaultKey(id, SHARED_WORKSPACE_ID);
+  } catch (error: any) {
+    return fail(error.message);
+  }
 
   return ok({ updated: true });
 }
 
 /** Export a shared workspace public key as PEM. */
-export async function exportPublicKeyPEM(client: SupabaseClient, id: string) {
-  const { data, error } = await client
-    .from("key_pairs")
-    .select("public_key, name")
-    .eq("id", id)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .single();
+export async function exportPublicKeyPEM(db: Database, id: string) {
+  let data: { public_key: string; name: string } | null;
+  try {
+    data = await db.findPublicKeyForExport(id, SHARED_WORKSPACE_ID);
+  } catch {
+    data = null;
+  }
 
-  if (error || !data) return fail("Key not found", 404);
+  if (!data) return fail("Key not found", 404);
 
-  return { pem: publicKeyToPEM(data.public_key), name: data.name as string };
+  return { pem: publicKeyToPEM(data.public_key), name: data.name };
 }
 
 /** Export a shared workspace private key when secret material exists. */
-export async function exportPrivateKeyPEM(client: SupabaseClient, id: string) {
-  const { data, error } = await client
-    .from("key_pairs")
-    .select("private_key, name")
-    .eq("id", id)
-    .eq("owner_id", SHARED_WORKSPACE_ID)
-    .single();
+export async function exportPrivateKeyPEM(db: Database, id: string) {
+  let data: { private_key: string | null; name: string } | null;
+  try {
+    data = await db.findPrivateKeyForExport(id, SHARED_WORKSPACE_ID);
+  } catch {
+    data = null;
+  }
 
-  if (error || !data) return fail("Key not found", 404);
+  if (!data) return fail("Key not found", 404);
   if (!data.private_key) return fail("No private key available", 404);
 
-  return { pem: privateKeyToPEM(data.private_key), name: data.name as string };
+  return { pem: privateKeyToPEM(data.private_key), name: data.name };
 }

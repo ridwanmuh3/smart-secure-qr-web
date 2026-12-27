@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { issueScanToken } from "../../server/services/scan-token";
 
 describe("scan-token service", () => {
   it("returns found:false for a secure_id with no matching payload", async () => {
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     const result = await issueScanToken(db.asClient(), randomUUID(), "203.0.113.1");
     expect(result.found).toBe(false);
     expect(result.rawToken).toBeUndefined();
@@ -13,7 +13,7 @@ describe("scan-token service", () => {
 
   it("issues a raw token and stores its hash + fingerprint, not the raw value", async () => {
     const secureId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     db.seed("qr_payloads", [{ secure_id: secureId }]);
 
     const result = await issueScanToken(db.asClient(), secureId, "203.0.113.1");
@@ -32,7 +32,7 @@ describe("scan-token service", () => {
     process.env.NUXT_VERIFY_TOKEN_TTL_SEC = "1";
     try {
       const secureId = randomUUID();
-      const db = new FakeSupabaseDB();
+      const db = new FakeDatabase();
       db.seed("qr_payloads", [{ secure_id: secureId }]);
 
       const before = Date.now();
@@ -50,7 +50,7 @@ describe("scan-token service", () => {
 
   it("throws a 500 when the token insert fails", async () => {
     const secureId = randomUUID();
-    const db = new FakeSupabaseDB();
+    const db = new FakeDatabase();
     db.seed("qr_payloads", [{ secure_id: secureId }]);
     db.forceNextError("verification_tokens", "insert");
 

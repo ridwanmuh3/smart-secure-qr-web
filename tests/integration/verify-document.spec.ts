@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { FakeSupabaseDB } from "../fakes/supabase";
+import { FakeDatabase } from "../fakes/database";
 import { generateKeyPair } from "../../server/utils/crypto.js";
 import { embedQRInPDF, extractSecureIdFromPDF } from "../../server/utils/pdf.js";
 import { generateQRBuffer } from "../../server/utils/qr.js";
@@ -21,7 +21,7 @@ const { hashSHA3 } = await import("../../server/utils/crypto.js");
 // Mirrors what server/api/verifier/verify-document.post.ts does with an
 // uploaded PDF: extract secure_id from metadata, hash the uploaded bytes,
 // then run verifySecureId with expectedDocumentHash set.
-async function verifyUploadedDocument(db: FakeSupabaseDB, fileBuffer: Buffer) {
+async function verifyUploadedDocument(db: FakeDatabase, fileBuffer: Buffer) {
   const secureId = await extractSecureIdFromPDF(fileBuffer);
   if (!secureId) throw new Error("no secure_id found in test PDF");
   const uploadedDocumentHash = hashSHA3(fileBuffer);
@@ -33,8 +33,8 @@ async function verifyUploadedDocument(db: FakeSupabaseDB, fileBuffer: Buffer) {
 }
 
 describe("verify-document flow (PDF upload)", () => {
-  async function issue(): Promise<{ db: FakeSupabaseDB; signedPdf: Buffer }> {
-    const db = new FakeSupabaseDB();
+  async function issue(): Promise<{ db: FakeDatabase; signedPdf: Buffer }> {
+    const db = new FakeDatabase();
     const kp = await generateKeyPair();
     const keyPairId = randomUUID();
     db.seed("key_pairs", [
