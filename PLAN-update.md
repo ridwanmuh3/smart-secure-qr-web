@@ -123,3 +123,29 @@ Status awal: commit Neon migration `6e9c489` sudah di-push ke `origin/master`.
 - `npm audit` = 0 vulnerabilities.
 - Fresh install, test, typecheck, build, Docker smoke test, dan E2E Neon lulus.
 - Tidak ada perubahan perilaku produk; fitur keamanan (key management, QR issuance, replay protection, clone detection, scan logs, document/image verification) tetap berjalan.
+
+## Status Eksekusi (2026-12-27)
+
+### Selesai
+- Runtime: Node.js `v26.15.1`, npm `11.21.3`.
+- Pin runtime: `Dockerfile` (`node:26-alpine`), `netlify.toml` (`NODE_VERSION = "26"`), `.nvmrc` (`26`), `package.json` `engines` (`node >=26.0.0`, `npm >=11.0.0`), `README.md`.
+- Dependency terpasang:
+  - Nuxt `4.7.1`, Nitro `2.14.0`, Vite `8.4.6`, Vue `3.5.48`, vue-router `5.7.7`
+  - Vitest `5.1.2`, `@vitest/coverage-v8` `5.1.2`, `@nuxt/test-utils` `4.5.0`, `vue-tsc` `3.4.5`, `tsx` `4.23.16`
+  - Sharp `0.35.6`, Tailwind `4.3.5`, `@iconify/vue` `5.0.6`, `drand-client` `1.4.2`, `html5-qrcode` `2.3.9`
+  - TypeScript `6.0.3` (penyimpangan dari target `7.1.2`: `vue-tsc@3.4.5` belum kompatibel dengan exports TypeScript 7 `./lib/tsc`; `6.0.3` adalah versi latest yang lolos typecheck)
+- Vulnerability: `npm audit --audit-level=low` → **0 vulnerabilities** (sebelumnya 52).
+  - `overrides`: `readdir-glob@^4.0.1` dan `tar@^8.2.2` untuk menutup advisory transitive.
+- npm 11 install scripts: `allowScripts.esbuild@0.28.2 = true`; `npm install-scripts ls` → tidak ada unreviewed script; `sharp`/`esbuild` berfungsi.
+- Nuxt 4 cleanup: `future.compatibilityVersion` dihapus; `nitro.experimental.asyncContext` dipertahankan karena Nitro `2.14.0` masih memerlukannya untuk fitur tersebut.
+- Docker: `.dockerignore` ditambahkan agar `node_modules`/`.env`/output lokal tidak menimpa dependency musl di build stage.
+- Audit Node 26: tidak ada pemakaian API yang dihapus/deprecated (`writeHeader`, legacy `_stream_*`, `url.parse`, `SlowBuffer`, `tls.createSecurePair`, `module.register`, `--experimental-transform-types`) di kode aplikasi; test/build/E2E dengan `--trace-deprecation` tidak memunculkan warning dari kode aplikasi.
+
+### Verifikasi
+- `npm ci` (Node 26) → sukses, `found 0 vulnerabilities`.
+- `npm run typecheck` → sukses.
+- `npm test` → **20 files passed | 1 skipped, 132 tests passed | 1 skipped** pada baseline commit upgrade (dengan perubahan security yang berjalan paralel di working tree: **26 passed | 1 skipped, 183 passed | 1 skipped**).
+- `npm run build` → sukses (`Build complete`); tersisa warning internal Nuxt 4.7 (`css.devSourcemap` deprecated di Vite 8) dan chunk size, bukan dari kode aplikasi.
+- `npm run db:migrate` → `Applying 30 statements... Schema applied successfully.`
+- E2E Neon host (Node 26) → `ALL NEON E2E CHECKS PASSED`.
+- Docker build `node:26-alpine` → sukses; container `node -v` → `v26.15.1`; E2E Neon di dalam container (termasuk `verify-image`/sharp musl) → `ALL NEON E2E CHECKS PASSED`.

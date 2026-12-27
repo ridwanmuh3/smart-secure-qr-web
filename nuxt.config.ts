@@ -3,10 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineNuxtConfig({
   compatibilityDate: "2025-03-16",
 
-  future: {
-    compatibilityVersion: 4,
-  },
-
   css: ["~/assets/css/main.css"],
 
   vite: {

@@ -1,5 +1,5 @@
 # ─── Build Stage ─────────────────────────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
@@ -18,7 +18,7 @@ RUN npm run build
 
 
 # ─── Production Stage ─────────────────────────────────────────────────────────
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 
 # dumb-init: proper PID 1 signal handling
 # libc6-compat: native module (sharp) musl compatibility
@@ -28,7 +28,7 @@ RUN apk add --no-cache dumb-init libc6-compat \
 
 WORKDIR /app
 
-# Nuxt 3 output is self-contained, only copy .output
+# Nuxt output is self-contained, only copy .output
 COPY --from=builder --chown=nuxt:nodejs /app/.output ./
 
 USER nuxt

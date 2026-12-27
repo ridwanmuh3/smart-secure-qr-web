@@ -4,7 +4,7 @@ Cryptographically signed QR codes with time-lock encryption for document verific
 
 ## Quickstart
 
-**Requirements:** Node.js ≥ 20.19, Neon account/project.
+**Requirements:** Node.js ≥ 26 LTS, npm ≥ 11, Neon account/project.
 
 ```bash
 git clone https://github.com/<your-org>/smart-secure-qr-code.git
