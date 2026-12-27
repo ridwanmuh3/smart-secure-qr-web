@@ -217,18 +217,28 @@ class NeonDatabase implements Database {
   }
 
   async upsertDemoUser(input: Required<NewUserInput>): Promise<AuthUser> {
-    const rows = await this.sql.query(
-      `INSERT INTO users (id, email, name, password_hash, is_demo)
-       VALUES ($1, $2, $3, $4, TRUE)
-       ON CONFLICT (id) DO UPDATE
-       SET email = EXCLUDED.email,
-           name = EXCLUDED.name,
-           password_hash = EXCLUDED.password_hash,
-           is_demo = TRUE
-       RETURNING id, email, name, is_demo, created_at`,
-      [input.id, input.email, input.name, input.password_hash],
-    );
-    const row = rows[0] as any;
+    const results = await this.sql.transaction((txn) => [
+      // Remove any legacy demo row that used a different UUID (e.g. SHARED_WORKSPACE_ID)
+      // so the UNIQUE(email) constraint never collides on upgrade.
+      txn.query(
+        `DELETE FROM users
+         WHERE email = $2 AND id <> $1 AND is_demo = TRUE`,
+        [input.id, input.email],
+      ),
+      txn.query(
+        `INSERT INTO users (id, email, name, password_hash, is_demo)
+         VALUES ($1, $2, $3, $4, TRUE)
+         ON CONFLICT (id) DO UPDATE
+         SET email = EXCLUDED.email,
+             name = EXCLUDED.name,
+             password_hash = EXCLUDED.password_hash,
+             is_demo = TRUE
+         RETURNING id, email, name, is_demo, created_at`,
+        [input.id, input.email, input.name, input.password_hash],
+      ),
+    ]);
+    const rows = results[1] as any[];
+    const row = rows?.[0];
     if (!row) throw new Error("Demo user upsert returned no row");
     return {
       id: row.id,

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto'
 import { getCookie, setCookie, deleteCookie, type H3Event } from 'h3'
-import { SHARED_WORKSPACE_ID } from './workspace'
 import { fail } from './response'
 
 export const SESSION_COOKIE_NAME = 'sqrc_session'
@@ -13,8 +12,9 @@ const SCRYPT_MAXMEM = 64 * 1024 * 1024
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// Default demo account shares SHARED_WORKSPACE_ID so pre-existing keys/docs stay accessible.
-export const DEMO_USER_ID = SHARED_WORKSPACE_ID
+// Dedicated isolated UUID for the built-in demo account so legacy/E2E keys
+// under SHARED_WORKSPACE_ID never leak into the demo workspace.
+export const DEMO_USER_ID = '11111111-1111-4111-8111-111111111111'
 
 export function getDemoCredentials(): { email: string; password: string; name: string } {
   return {

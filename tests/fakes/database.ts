@@ -124,6 +124,10 @@ export class FakeDatabase implements Database {
 
   async upsertDemoUser(input: Required<NewUserInput>): Promise<AuthUser> {
     this.consumeForcedError("users", "insert");
+    // Mirror NeonDatabase: clean up any legacy demo row with same email under a different id.
+    this.tables.users = this.rows("users").filter(
+      (r) => !(r.email === input.email && r.id !== input.id && r.is_demo === true),
+    );
     const existing = this.rows("users").find((r) => r.id === input.id);
     if (existing) {
       existing.email = input.email;

@@ -2,6 +2,7 @@ import type { H3Event } from "h3";
 import type { Database } from "~~/server/utils/db";
 import type { AuthUser } from "#shared/types";
 import { getDatabase } from "~~/server/utils/db";
+import { generateKeyPair, computeFingerprint } from "~~/server/utils/crypto";
 import { failDatabase } from "~~/server/utils/database";
 import { fail } from "~~/server/utils/response";
 import {
@@ -25,29 +26,55 @@ export interface AuthSessionResult {
   ttlSeconds: number;
 }
 
-/** Ensure the built-in demo user exists in Postgres so users can demo without registering. */
+/** Provision a clean dedicated P-256 signing key for the demo account on first use. */
+async function ensureDemoSigningKey(db: Database): Promise<void> {
+  const existingKeys = await db.listKeyPairs(DEMO_USER_ID);
+  if (existingKeys.length > 0) return;
+
+  const keys = await generateKeyPair();
+  const fingerprint = computeFingerprint(keys.publicKeyB64);
+  try {
+    await db.createKeyWithRotation({
+      name: "Demo Signing Key (P-256)",
+      public_key: keys.publicKeyB64,
+      private_key: keys.privateKeyB64,
+      fingerprint,
+      owner_id: DEMO_USER_ID,
+      rotated_at: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    // Ignore concurrent first-login race if another request already created the active demo key.
+    if (error?.code !== "23505") throw error;
+  }
+}
+
+/** Ensure the built-in demo user and its dedicated signing key exist in Postgres. */
 export async function ensureDemoUser(db: Database): Promise<AuthUser> {
   const demo = getDemoCredentials();
   try {
     const existing = await db.findUserById(DEMO_USER_ID);
+    let user: AuthUser;
     if (existing && existing.email === demo.email && (await verifyPassword(demo.password, existing.password_hash))) {
-      return {
+      user = {
         id: existing.id,
         email: existing.email,
         name: existing.name,
         is_demo: true,
         created_at: existing.created_at,
       };
+    } else {
+      const passwordHash = await hashPassword(demo.password);
+      user = await db.upsertDemoUser({
+        id: DEMO_USER_ID,
+        email: demo.email,
+        name: demo.name,
+        password_hash: passwordHash,
+        is_demo: true,
+      });
     }
 
-    const passwordHash = await hashPassword(demo.password);
-    return await db.upsertDemoUser({
-      id: DEMO_USER_ID,
-      email: demo.email,
-      name: demo.name,
-      password_hash: passwordHash,
-      is_demo: true,
-    });
+    await ensureDemoSigningKey(db);
+    return user;
   } catch (error: any) {
     return failDatabase(error, "initialize demo user");
   }

@@ -237,11 +237,16 @@ describe("conformance: NeonDatabase SQL adapter & parameterization", () => {
     ]);
     expect((await db.createUser({ email: "b@b.c", name: "B", password_hash: "h", is_demo: false })).id).toBe("u2");
 
-    queryMock.mockResolvedValueOnce([
-      { id: "00000000-0000-0000-0000-000000000000", email: "demo@smartqr.local", name: "Demo", is_demo: true, created_at: dt },
-    ]);
+    transactionMock.mockImplementationOnce(async (cb: any) => {
+      const txn = { query: vi.fn((sql: string, params: any[]) => ({ sql, params })) };
+      const stmts = cb(txn);
+      expect(stmts).toHaveLength(2);
+      expect(stmts[0].sql).toContain("DELETE FROM users");
+      expect(stmts[1].sql).toContain("INSERT INTO users");
+      return [[], [{ id: "11111111-1111-4111-8111-111111111111", email: "demo@smartqr.local", name: "Demo", is_demo: true, created_at: dt }]];
+    });
     const demo = await db.upsertDemoUser({
-      id: "00000000-0000-0000-0000-000000000000",
+      id: "11111111-1111-4111-8111-111111111111",
       email: "demo@smartqr.local",
       name: "Demo",
       password_hash: "h",

@@ -12,6 +12,7 @@ import {
   getDemoCredentials,
   DEMO_USER_ID,
 } from "../../server/utils/auth.js";
+import { SHARED_WORKSPACE_ID } from "../../server/utils/workspace.js";
 import {
   registerUser,
   loginUser,
@@ -88,24 +89,47 @@ describe("conformance: password hashing (scrypt) and auth validation", () => {
 });
 
 describe("conformance: auth session lifecycle, demo account, and tenant isolation", () => {
-  it("supports one-click demo login and manual login with demo credentials without registration", async () => {
+  it("supports one-click demo login with isolated dedicated signing key (never leaks SHARED_WORKSPACE_ID/E2E keys)", async () => {
     const db = new FakeDatabase();
     const demoCreds = getDemoCredentials();
+
+    // Seed a legacy/E2E key and legacy demo user row under SHARED_WORKSPACE_ID
+    db.seed("users", [
+      {
+        id: SHARED_WORKSPACE_ID,
+        email: demoCreds.email,
+        name: "Old Demo",
+        password_hash: "scrypt$16384$8$1$" + "0".repeat(32) + "$" + "0".repeat(128),
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    await createKey(db.asClient(), "e2e-test-key", SHARED_WORKSPACE_ID);
+
+    expect(DEMO_USER_ID).not.toBe(SHARED_WORKSPACE_ID);
 
     const oneClick = await loginDemoUser(db.asClient());
     expect(oneClick.user.id).toBe(DEMO_USER_ID);
     expect(oneClick.user.is_demo).toBe(true);
     expect(oneClick.user.email).toBe(demoCreds.email);
 
+    // Demo user gets its own dedicated signing key and NEVER sees the e2e-test-key
+    const demoKeys = await listKeys(db.asClient(), DEMO_USER_ID);
+    expect(demoKeys.data).toHaveLength(1);
+    expect(demoKeys.data[0]!.name).toBe("Demo Signing Key (P-256)");
+    expect(demoKeys.data[0]!.has_private_key).toBe(true);
+    expect(demoKeys.data[0]!.is_default).toBe(true);
+
     const resolved = await resolveSessionUser(db.asClient(), oneClick.rawToken);
     expect(resolved?.id).toBe(DEMO_USER_ID);
 
-    // Manual credential login works with the advertised demo email/password
+    // Manual credential login works with the advertised demo email/password and does NOT duplicate the demo key
     const manual = await loginUser(db.asClient(), {
       email: demoCreds.email,
       password: demoCreds.password,
     });
     expect(manual.user.id).toBe(DEMO_USER_ID);
+    expect((await listKeys(db.asClient(), DEMO_USER_ID)).data).toHaveLength(1);
 
     // Logout revokes session immediately
     await logoutSession(db.asClient(), oneClick.rawToken);
