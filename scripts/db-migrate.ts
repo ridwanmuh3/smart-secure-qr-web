@@ -101,7 +101,13 @@ const isMainModule =
 if (isMainModule) {
   if (existsSync(".env")) process.loadEnvFile(".env");
 
-  const url = (process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || "").trim();
+  const url = (
+    process.env.DATABASE_URL_UNPOOLED ||
+    process.env.NETLIFY_DATABASE_URL_UNPOOLED ||
+    process.env.DATABASE_URL ||
+    process.env.NETLIFY_DATABASE_URL ||
+    ""
+  ).trim();
   if (!url) {
     console.error("Missing DATABASE_URL_UNPOOLED or DATABASE_URL");
     process.exit(1);

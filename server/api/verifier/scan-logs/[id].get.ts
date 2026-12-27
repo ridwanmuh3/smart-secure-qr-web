@@ -1,5 +1,6 @@
 import type { ScanLog } from '#shared/types'
 import { getDatabase } from '~~/server/utils/db'
+import { failDatabase } from '~~/server/utils/database'
 import { requireAuthUser } from '~~/server/services/auth'
 import { isValidUuid } from '~~/server/utils/security'
 
@@ -11,9 +12,18 @@ export default defineEventHandler(async (event) => {
   if (!isValidUuid(id)) return fail('Secure ID is invalid', 422)
 
   const db = getDatabase()
-  const owned = await db.findOwnedQrPayload(id, user.id)
+  let owned = false
+  try {
+    owned = await db.findOwnedQrPayload(id, user.id)
+  } catch (error: any) {
+    return failDatabase(error, 'load document')
+  }
   if (!owned) return fail('Document not found', 404)
 
-  const data = await db.listScanLogs(id)
-  return ok(data as ScanLog[])
+  try {
+    const data = await db.listScanLogs(id)
+    return ok(data as ScanLog[])
+  } catch (error: any) {
+    return failDatabase(error, 'load scan logs')
+  }
 })

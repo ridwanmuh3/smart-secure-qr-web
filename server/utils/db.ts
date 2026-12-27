@@ -134,9 +134,15 @@ export interface Database {
   listScanLogs(secureId: string): Promise<ScanLog[]>;
 }
 
-/** Resolve the server-side Neon connection string. */
+/** Resolve the server-side Neon connection string (supports standard and Netlify Neon integration vars). */
 export function resolveDatabaseUrl(env: DatabaseEnv = process.env): string {
-  return (env.DATABASE_URL || env.DATABASE_URL_UNPOOLED || "").trim();
+  return (
+    env.DATABASE_URL ||
+    env.NETLIFY_DATABASE_URL ||
+    env.DATABASE_URL_UNPOOLED ||
+    env.NETLIFY_DATABASE_URL_UNPOOLED ||
+    ""
+  ).trim();
 }
 
 function iso(value: unknown): string {
@@ -592,9 +598,11 @@ export function getDatabase(): Database {
 
   const url = resolveDatabaseUrl();
   if (!url) {
+    console.error("Missing DATABASE_URL (run `neon deploy` or set it in the environment)");
     throw createError({
       statusCode: 503,
-      statusMessage: "Missing DATABASE_URL (run `neon deploy` or set it in the environment)",
+      statusMessage: "Service temporarily unavailable",
+      message: "Service temporarily unavailable",
     });
   }
 

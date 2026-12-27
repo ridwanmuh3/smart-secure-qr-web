@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
     if (error?.statusCode) throw error;
 
     console.error("Unexpected issuer generation error:", error);
-    return fail("Unexpected issuer failure. Check server log for exact cause.", 500);
+    return fail("Unable to process document right now. Please try again.", 500);
   }
 });
 

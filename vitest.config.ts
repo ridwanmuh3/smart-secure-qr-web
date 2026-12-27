@@ -23,6 +23,7 @@ export default defineVitestConfig({
         // can't observe it. Excluding avoids reporting a false 0%.
         "server/api/**",
         "server/routes/**",
+        "server/plugins/**",
       ],
       thresholds: {
         lines: 80,

@@ -16,9 +16,21 @@ describe("database: Neon configuration", () => {
 
     expect(
       resolveDatabaseUrl({
+        NETLIFY_DATABASE_URL: "postgres://netlify-pooled.example/db",
+      }),
+    ).toBe("postgres://netlify-pooled.example/db");
+
+    expect(
+      resolveDatabaseUrl({
         DATABASE_URL_UNPOOLED: "postgres://direct.example/db",
       }),
     ).toBe("postgres://direct.example/db");
+
+    expect(
+      resolveDatabaseUrl({
+        NETLIFY_DATABASE_URL_UNPOOLED: "postgres://netlify-direct.example/db",
+      }),
+    ).toBe("postgres://netlify-direct.example/db");
   });
 
   it("returns empty string when no database URL is configured", () => {
@@ -44,8 +56,15 @@ describe("database: getDatabase", () => {
     else process.env.DATABASE_URL_UNPOOLED = originalUnpooled;
   });
 
-  it("throws a 503 error when DATABASE_URL is missing", () => {
-    expect(() => getDatabase()).toThrow(/DATABASE_URL/);
+  it("throws a sanitized 503 error when DATABASE_URL is missing", () => {
+    let caught: any;
+    try {
+      getDatabase();
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught?.statusCode).toBe(503);
+    expect(String(caught?.statusMessage)).not.toMatch(/DATABASE_URL|neon/i);
   });
 
   it("caches the client and rebuilds it after resetDatabase()", () => {

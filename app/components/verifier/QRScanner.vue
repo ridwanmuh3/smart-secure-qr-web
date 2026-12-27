@@ -47,10 +47,14 @@
   /** Convert scanner startup errors into user-facing camera messages. */
   function handleScannerError(err: any) {
     isStarting.value = false
-    const msg = String(err?.message || err || 'Unknown camera error')
-    errorMsg.value = msg.includes('Permission')
-      ? 'Camera access denied. Please allow camera access in your browser settings.'
-      : `Failed to access camera: ${msg}`
+    const msg = String(err?.message || err || '').toLowerCase()
+    if (msg.includes('permission') || msg.includes('notallowed')) {
+      errorMsg.value = 'Camera access denied. Please allow camera access in your browser settings.'
+    } else if (msg.includes('notfound') || msg.includes('no camera')) {
+      errorMsg.value = 'No camera device was detected on this device.'
+    } else {
+      errorMsg.value = 'Unable to start camera scanner. Check camera permissions and try again.'
+    }
   }
 </script>
 

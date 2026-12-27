@@ -1,4 +1,5 @@
 import type { ApiResponse, AuthUser } from "#shared/types";
+import { getSafeClientError } from "#shared/utils/error-message";
 
 interface DemoAccountInfo {
   email: string;
@@ -20,13 +21,7 @@ export function useAuth() {
   const error = ref("");
 
   function extractError(e: any, fallback: string): string {
-    return (
-      e?.data?.statusMessage ||
-      e?.data?.message ||
-      e?.statusMessage ||
-      e?.message ||
-      fallback
-    );
+    return getSafeClientError(e, fallback);
   }
 
   /** Fetch current session state from the server. */
@@ -97,7 +92,7 @@ export function useAuth() {
       isLoaded.value = true;
       return true;
     } catch (e: any) {
-      error.value = extractError(e, "Failed to open demo session. Ensure database migrations are applied.");
+      error.value = extractError(e, "Failed to open demo session. Please try again shortly.");
       return false;
     } finally {
       isLoading.value = false;

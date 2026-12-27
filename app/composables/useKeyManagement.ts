@@ -1,4 +1,5 @@
 import type { ApiResponse, KeyPairInfo } from '#shared/types'
+import { getSafeClientError } from '#shared/utils/error-message'
 
 /** Share key management state and API actions across key-related views. */
 export function useKeyManagement() {
@@ -19,7 +20,7 @@ export function useKeyManagement() {
       keys.value = res.data
     }
     catch (e: any) {
-      error.value = e.message || 'Failed to load keys. Check your connection and try again.'
+      error.value = getSafeClientError(e, 'Failed to load keys. Check your connection and try again.')
     }
     finally {
       isLoading.value = false
@@ -36,7 +37,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to create key. The name may be too long or the server is unavailable.'
+      error.value = getSafeClientError(e, 'Failed to create key. Please try again.')
     }
     finally {
       isBusy.value = false
@@ -53,7 +54,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to revoke key. It may already be revoked.'
+      error.value = getSafeClientError(e, 'Failed to revoke key. It may already be revoked.')
     }
     finally {
       isBusy.value = false
@@ -73,7 +74,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to remove key. Only revoked keys can be permanently removed.'
+      error.value = getSafeClientError(e, 'Failed to remove key. Only revoked keys can be permanently removed.')
     }
     finally {
       isBusy.value = false
@@ -90,7 +91,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to set default key.'
+      error.value = getSafeClientError(e, 'Failed to set default key.')
     }
     finally {
       isBusy.value = false
@@ -110,7 +111,7 @@ export function useKeyManagement() {
       URL.revokeObjectURL(url)
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to export public key.'
+      error.value = getSafeClientError(e, 'Failed to export public key.')
     }
   }
 
@@ -127,7 +128,7 @@ export function useKeyManagement() {
       URL.revokeObjectURL(url)
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to export private key. No private key may be stored for this key.'
+      error.value = getSafeClientError(e, 'Failed to export private key. No private key may be stored for this key.')
     }
   }
 
@@ -145,7 +146,7 @@ export function useKeyManagement() {
       await loadKeys()
     }
     catch (e: any) {
-      error.value = e.data?.message || 'Failed to import key. The file may not be a valid PEM key.'
+      error.value = getSafeClientError(e, 'Failed to import key. The file must be a valid ECDSA P-256 PEM key.')
     }
     finally {
       isBusy.value = false

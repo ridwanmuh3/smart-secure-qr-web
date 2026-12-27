@@ -138,7 +138,7 @@ describe("verification service: error paths", () => {
       requireToken: false,
     });
     expect(result.data.status).toBe("error");
-    expect(result.data.message).toMatch(/advisory lock timeout/);
+    expect(result.data.message).not.toMatch(/advisory lock/i);
   });
 
   it("reports not_yet_valid when the tlock round has not been published despite valid_from having passed", async () => {

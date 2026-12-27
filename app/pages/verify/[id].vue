@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { Icon } from '@iconify/vue'
   import type { ApiResponse, VerificationResult } from '#shared/types'
+  import { getSafeClientError } from '#shared/utils/error-message'
 
   definePageMeta({
     layout: false,
@@ -40,7 +41,7 @@
       result.value = res.data
     }
     catch (e: any) {
-      error.value = e.data?.message || e.statusMessage || 'Verification failed. Please try scanning the QR code again.'
+      error.value = getSafeClientError(e, 'Verification failed. Please try scanning the QR code again.')
     }
     finally {
       isLoading.value = false

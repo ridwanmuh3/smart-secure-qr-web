@@ -1,4 +1,5 @@
 import type { ApiResponse, KeyPairInfo, GenerateResult } from "#shared/types";
+import { getSafeClientError } from "#shared/utils/error-message";
 import {
   MAX_BINARY_UPLOAD_BYTES,
   MAX_BINARY_UPLOAD_LABEL,
@@ -28,15 +29,9 @@ export function useIssuer() {
   // Detect PDF uploads so issuer can embed QR into document bytes.
   const isPDF = computed(() => fileName.value.toLowerCase().endsWith(".pdf"));
 
-  /** Extract useful API detail from ofetch errors. */
-  function getRequestError(error: any, fallback: string): string {
-    return (
-      error.data?.statusMessage ||
-      error.data?.message ||
-      error.statusMessage ||
-      error.message ||
-      fallback
-    );
+  /** Extract safe user-facing detail from ofetch errors. */
+  function getRequestError(err: any, fallback: string): string {
+    return getSafeClientError(err, fallback);
   }
 
   /** Format Date into datetime-local input value. */
@@ -99,7 +94,7 @@ export function useIssuer() {
       console.error("Failed to load keys:", e);
       error.value = getRequestError(
         e,
-        "Failed to load signing keys. Check deployed API and Neon database environment variables.",
+        "Failed to load signing keys. Please sign in and try again.",
       );
     }
   }

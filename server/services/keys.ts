@@ -27,7 +27,7 @@ export async function listKeys(db: Database, ownerId: string = SHARED_WORKSPACE_
       })),
     );
   } catch (error: any) {
-    return fail(error.message);
+    return failDatabase(error, "list keys");
   }
 }
 
@@ -48,7 +48,7 @@ export async function createKey(db: Database, name: string, ownerId: string = SH
 
     return ok({ ...data, has_private_key: true });
   } catch (error: any) {
-    return fail(error.message);
+    return failDatabase(error, "create signing key");
   }
 }
 
@@ -95,7 +95,7 @@ export async function importKey(
 
     return ok({ ...data, has_private_key: !!privateKeyB64 });
   } catch (error: any) {
-    return fail(error.message);
+    return failDatabase(error, "import signing key");
   }
 }
 
@@ -124,8 +124,9 @@ export async function removeKey(
       removedKey = await db.deleteRevokedKey(id, ownerId);
     } catch (error: any) {
       if (error?.code === "23503") {
+        console.error("Foreign key violation while removing revoked key:", error);
         return fail(
-          "Database schema is outdated for removing keys. Apply db/schema.sql.",
+          "Unable to remove key because it is still referenced by stored records.",
           503,
         );
       }
@@ -159,7 +160,7 @@ export async function setDefaultKey(
   try {
     updated = await db.setDefaultKey(id, ownerId);
   } catch (error: any) {
-    return fail(error.message);
+    return failDatabase(error, "set default key");
   }
 
   if (!updated) return fail("Active key not found", 404);

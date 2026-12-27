@@ -1,4 +1,5 @@
 import type { ApiResponse, VerificationResult } from "#shared/types"
+import { getSafeClientError } from "#shared/utils/error-message"
 import { MAX_BINARY_UPLOAD_BYTES, MAX_BINARY_UPLOAD_LABEL } from "#shared/constants/upload"
 
 /** Share verifier state and actions for document upload and camera workflows. */
@@ -30,7 +31,10 @@ export function useVerifier() {
       )
       verificationResult.value = res.data
     } catch (e: any) {
-      error.value = e.data?.message || e.statusMessage || "Failed to verify document. The file may not contain a valid QR code."
+      error.value = getSafeClientError(
+        e,
+        "Failed to verify document. The file may not contain a valid QR code.",
+      )
     } finally {
       isVerifying.value = false
     }

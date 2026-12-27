@@ -139,31 +139,31 @@ describe("keys service", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("propagates a database error from listKeys", async () => {
+  it("propagates a sanitized database error from listKeys", async () => {
     db.forceNextError("key_pairs", "select");
-    await expect(listKeys(db.asClient())).rejects.toMatchObject({ statusCode: 400 });
+    await expect(listKeys(db.asClient())).rejects.toMatchObject({ statusCode: 500 });
   });
 
-  it("propagates a database error from createKey's insert", async () => {
+  it("propagates a sanitized database error from createKey's insert", async () => {
     db.forceNextError("key_pairs", "insert");
-    await expect(createKey(db.asClient(), "key-one")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(createKey(db.asClient(), "key-one")).rejects.toMatchObject({ statusCode: 500 });
   });
 
-  it("propagates a database error from importKey's insert", async () => {
+  it("propagates a sanitized database error from importKey's insert", async () => {
     const kp = await generateKeyPair();
     const pem = publicKeyToPEM(kp.publicKeyB64);
     db.forceNextError("key_pairs", "insert");
     await expect(
       importKey(db.asClient(), { name: "imported", keyType: "public", pem }),
-    ).rejects.toMatchObject({ statusCode: 400 });
+    ).rejects.toMatchObject({ statusCode: 500 });
   });
 
-  it("propagates a database error from setDefaultKey's update", async () => {
+  it("propagates a sanitized database error from setDefaultKey's update", async () => {
     const created = await createKey(db.asClient(), "key-one");
     db.forceNextError("key_pairs", "update"); // consumed by the "clear all defaults" update
     db.forceNextError("key_pairs", "update"); // consumed by the "set new default" update
     await expect(setDefaultKey(db.asClient(), created.data.id)).rejects.toMatchObject({
-      statusCode: 400,
+      statusCode: 500,
     });
   });
 

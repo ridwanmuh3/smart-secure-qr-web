@@ -13,7 +13,7 @@ interface DatabaseFailure {
   message: string
 }
 
-/** Convert Postgres/Neon failures into actionable server responses. */
+/** Convert Postgres/Neon failures into safe, normalized client responses without exposing internals. */
 export function classifyDatabaseError(
   error: DatabaseError,
   operation: string,
@@ -28,8 +28,7 @@ export function classifyDatabaseError(
   ) {
     return {
       statusCode: 503,
-      message:
-        `Database schema is outdated for ${operation}. Apply db/schema.sql.`,
+      message: 'Service storage is temporarily unavailable. Please try again later.',
     }
   }
 
@@ -42,8 +41,7 @@ export function classifyDatabaseError(
   ) {
     return {
       statusCode: 503,
-      message:
-        `Neon database credentials are invalid for ${operation}. Check DATABASE_URL.`,
+      message: 'Service storage is temporarily unavailable. Please try again later.',
     }
   }
 
@@ -56,15 +54,14 @@ export function classifyDatabaseError(
   ) {
     return {
       statusCode: 503,
-      message: `Neon database is unreachable while trying to ${operation}.`,
+      message: 'Service is temporarily unreachable. Please try again shortly.',
     }
   }
 
   if (code === '23502' || detail.includes('not-null constraint')) {
     return {
       statusCode: 503,
-      message:
-        `Database schema or existing data is inconsistent for ${operation}. Apply db/schema.sql.`,
+      message: 'Service storage is temporarily unavailable. Please try again later.',
     }
   }
 
@@ -74,8 +71,7 @@ export function classifyDatabaseError(
   ) {
     return {
       statusCode: 503,
-      message:
-        `Neon database role lacks required privileges for ${operation}.`,
+      message: 'Service storage is temporarily unavailable. Please try again later.',
     }
   }
 
@@ -102,13 +98,11 @@ export function classifyDatabaseError(
 
   return {
     statusCode: 500,
-    message:
-      `Database operation failed while trying to ${operation}` +
-      `${code ? ` (code ${code})` : ''}.`,
+    message: `Unable to ${operation} right now. Please try again.`,
   }
 }
 
-/** Log full server detail and return sanitized database error to client. */
+/** Log full server detail internally and return sanitized error to client. */
 export function failDatabase(error: DatabaseError, operation: string): never {
   const failure = classifyDatabaseError(error, operation)
   console.error(`Database error during ${operation}:`, {

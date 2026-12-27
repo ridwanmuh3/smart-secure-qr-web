@@ -143,9 +143,10 @@ export async function verifySecureId(
     try {
       scanRisk = await db.recordQrScan(secureId, sourceFingerprint);
     } catch (error: any) {
+      console.error("Failed to record scan risk:", error);
       return ok<VerificationResult>({
         status: "error",
-        message: `Failed to record scan risk: ${error.message}`,
+        message: "Unable to record scan telemetry. Please try again shortly.",
       });
     }
     scanCount = scanRisk?.scan_count || 0;

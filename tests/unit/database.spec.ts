@@ -2,94 +2,71 @@ import { describe, it, expect, vi } from "vitest";
 import { classifyDatabaseError, failDatabase } from "../../server/utils/database.js";
 
 describe("database: error classification", () => {
-  it("reports missing migration as service unavailable", () => {
-    expect(
-      classifyDatabaseError(
-        {
-          code: "42P01",
-          message: 'relation "qr_payloads" does not exist',
-        },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 503,
-      message:
-        "Database schema is outdated for create document. Apply db/schema.sql.",
-    });
+  it("reports missing migration as service unavailable without exposing schema paths", () => {
+    const res = classifyDatabaseError(
+      {
+        code: "42P01",
+        message: 'relation "qr_payloads" does not exist',
+      },
+      "create document",
+    );
+    expect(res.statusCode).toBe(503);
+    expect(res.message).not.toMatch(/schema\.sql|qr_payloads|42P01|neon/i);
   });
 
-  it("reports permission failures as database privilege error", () => {
-    expect(
-      classifyDatabaseError(
-        {
-          code: "42501",
-          message: "permission denied for table qr_payloads",
-        },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 503,
-      message:
-        "Neon database role lacks required privileges for create document.",
-    });
+  it("reports permission failures as service unavailable without exposing DB roles", () => {
+    const res = classifyDatabaseError(
+      {
+        code: "42501",
+        message: "permission denied for table qr_payloads",
+      },
+      "create document",
+    );
+    expect(res.statusCode).toBe(503);
+    expect(res.message).not.toMatch(/role|permission denied|qr_payloads|neon|42501/i);
   });
 
-  it("keeps unknown database failures out of 400 responses", () => {
-    expect(
-      classifyDatabaseError(
-        { code: "XX000", message: "unexpected database failure" },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 500,
-      message:
-        "Database operation failed while trying to create document (code XX000).",
-    });
+  it("keeps unknown database failures out of 400 responses and hides SQLSTATE codes", () => {
+    const res = classifyDatabaseError(
+      { code: "XX000", message: "unexpected database failure" },
+      "create document",
+    );
+    expect(res.statusCode).toBe(500);
+    expect(res.message).not.toContain("XX000");
   });
 
-  it("reports not-null failures as incomplete migration state", () => {
-    expect(
-      classifyDatabaseError(
-        {
-          code: "23502",
-          message:
-            'null value in column "public_key" violates not-null constraint',
-        },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 503,
-      message:
-        "Database schema or existing data is inconsistent for create document. Apply db/schema.sql.",
-    });
+  it("reports not-null failures as service unavailable without exposing column names", () => {
+    const res = classifyDatabaseError(
+      {
+        code: "23502",
+        message:
+          'null value in column "public_key" violates not-null constraint',
+      },
+      "create document",
+    );
+    expect(res.statusCode).toBe(503);
+    expect(res.message).not.toMatch(/public_key|schema\.sql|23502/i);
   });
 
-  it("reports invalid Neon credentials as service unavailable", () => {
-    expect(
-      classifyDatabaseError(
-        {
-          code: "28P01",
-          message: "password authentication failed for user 'neondb_owner'",
-        },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 503,
-      message:
-        "Neon database credentials are invalid for create document. Check DATABASE_URL.",
-    });
+  it("reports invalid credentials as service unavailable without exposing DATABASE_URL", () => {
+    const res = classifyDatabaseError(
+      {
+        code: "28P01",
+        message: "password authentication failed for user 'neondb_owner'",
+      },
+      "create document",
+    );
+    expect(res.statusCode).toBe(503);
+    expect(res.message).not.toMatch(/DATABASE_URL|neondb_owner|neon|password/i);
   });
 
-  it("reports Neon network failures as service unavailable", () => {
-    expect(
-      classifyDatabaseError(
-        { message: "TypeError: fetch failed" },
-        "create document",
-      ),
-    ).toEqual({
-      statusCode: 503,
-      message: "Neon database is unreachable while trying to create document.",
-    });
+  it("reports network failures as service unavailable without exposing provider names", () => {
+    const res = classifyDatabaseError(
+      { message: "TypeError: fetch failed" },
+      "create document",
+    );
+    expect(res.statusCode).toBe(503);
+    expect(res.message).not.toMatch(/neon|fetch failed/i);
   });
 
   it("reports referenced-record failures as conflict", () => {
@@ -144,9 +121,7 @@ describe("database: failDatabase", () => {
       }
 
       expect(caught.statusCode).toBe(503);
-      expect(caught.statusMessage).toBe(
-        "Neon database role lacks required privileges for create document.",
-      );
+      expect(caught.statusMessage).not.toMatch(/neon|permission denied|42501|DATABASE_URL/i);
       expect(logSpy).toHaveBeenCalledWith(
         "Database error during create document:",
         expect.objectContaining({ code: "42501", details: "d", hint: "h" }),
