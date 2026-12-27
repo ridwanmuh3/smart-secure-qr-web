@@ -38,7 +38,7 @@ describe("security: scan source fingerprint", () => {
 
   it("normalizes IPv6 source to /48 prefix", () => {
     expect(normalizeScanSource("2001:db8:abcd:0012:0000:0000:0000:0001")).toBe(
-      "2001:db8:abcd:0012::/48",
+      "2001:db8:abcd::/48",
     );
   });
 

@@ -21,8 +21,8 @@
         # Referrer
         Referrer-Policy "strict-origin-when-cross-origin"
 
-        # Disable unused browser features
-        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        # Allow same-origin camera for QR scanning; disable unused browser features
+        Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
 
         # Strip server fingerprinting
         -Server

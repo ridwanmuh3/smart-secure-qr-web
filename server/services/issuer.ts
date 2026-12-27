@@ -9,6 +9,7 @@ import { failDatabase } from "~~/server/utils/database";
 import { ok, fail } from "~~/server/utils/response";
 
 export interface GenerateDocumentInput {
+  ownerId?: string;
   keyPairId: string;
   validFromDate: Date;
   validUntilDate: Date;
@@ -32,6 +33,7 @@ export async function generateSignedDocument(
   input: GenerateDocumentInput,
 ) {
   const {
+    ownerId = SHARED_WORKSPACE_ID,
     keyPairId, validFromDate, validUntilDate, metadata,
     signerName, signerRole, organizationName, signerEmail,
     qrPosition, qrPage, qrSize, fileData, fileName, baseUrl,
@@ -45,7 +47,7 @@ export async function generateSignedDocument(
   const [keyResult, qrBase64] = await Promise.all([
     (async () => {
       try {
-        return { keyRow: await db.findActiveSigningKey(keyPairId, SHARED_WORKSPACE_ID), error: null };
+        return { keyRow: await db.findActiveSigningKey(keyPairId, ownerId), error: null };
       } catch (error: any) {
         return { keyRow: null, error };
       }
@@ -139,7 +141,7 @@ export async function generateSignedDocument(
       key_pair_id: keyPairId,
       public_key: keyRow.public_key,
       public_key_fingerprint: keyRow.fingerprint,
-      owner_id: SHARED_WORKSPACE_ID,
+      owner_id: ownerId,
       metadata,
       signer_name: signerName,
       signer_role: signerRole,

@@ -11,6 +11,24 @@
 -- Tables
 -- ============================================================
 
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS key_pairs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -113,6 +131,10 @@ ALTER TABLE verification_tokens ADD COLUMN IF NOT EXISTS source_fingerprint TEXT
 -- ============================================================
 -- Indexes
 -- ============================================================
+
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
 
 CREATE INDEX IF NOT EXISTS idx_key_pairs_default ON key_pairs(is_default) WHERE is_default = TRUE;
 CREATE INDEX IF NOT EXISTS idx_key_pairs_owner_id ON key_pairs(owner_id);
@@ -262,7 +284,7 @@ BEGIN
 
   v_next_scan_count := v_prev_scan_count + 1;
   v_next_unique_count := v_prev_unique_count + CASE WHEN v_is_new_source THEN 1 ELSE 0 END;
-  v_next_score := LEAST(100, GREATEST(0, (v_prev_score * v_decay) + v_event_score));
+  v_next_score := LEAST(100, GREATEST(0, ROUND((v_prev_score * v_decay) + v_event_score)));
 
   IF v_next_score >= 70 THEN
     v_next_level := 'high';
@@ -286,7 +308,7 @@ BEGIN
     p_secure_id,
     v_next_scan_count,
     v_next_unique_count,
-    ROUND(v_next_score)::INTEGER,
+    v_next_score::INTEGER,
     v_next_level,
     v_now,
     v_now,
@@ -304,7 +326,7 @@ BEGIN
   RETURN QUERY SELECT
     v_next_scan_count,
     v_next_unique_count,
-    ROUND(v_next_score)::INTEGER,
+    v_next_score::INTEGER,
     v_next_level,
     v_next_level <> 'low';
 END;
@@ -324,6 +346,27 @@ DECLARE
 BEGIN
   DELETE FROM verification_tokens
   WHERE expires_at < NOW() - p_grace_interval;
+
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$$;
+
+-- Cleanup expired user sessions (run via scheduled jobs).
+CREATE OR REPLACE FUNCTION public.cleanup_expired_user_sessions(
+  p_grace_interval INTERVAL DEFAULT INTERVAL '1 day'
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deleted INTEGER;
+BEGIN
+  DELETE FROM user_sessions
+  WHERE expires_at < NOW() - p_grace_interval
+     OR (revoked_at IS NOT NULL AND revoked_at < NOW() - p_grace_interval);
 
   GET DIAGNOSTICS v_deleted = ROW_COUNT;
   RETURN v_deleted;

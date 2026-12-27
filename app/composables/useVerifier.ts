@@ -38,11 +38,22 @@ export function useVerifier() {
 
   /** Route camera scan output through the one-time-token URL verification flow. */
   async function verifyFromData(qrData: string) {
-    if (qrData.startsWith("http://") || qrData.startsWith("https://")) {
-      await navigateTo(qrData, { external: true })
-      return
+    const trimmed = qrData.trim()
+    const uuidPattern = /^\/(?:r|verify)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+    try {
+      const parsed = new URL(trimmed)
+      const isHttp = parsed.protocol === "http:" || parsed.protocol === "https:"
+      const sameOrigin = import.meta.client ? parsed.origin === window.location.origin : false
+      if (isHttp && sameOrigin && uuidPattern.test(parsed.pathname)) {
+        await navigateTo(`${parsed.pathname}${parsed.search}`, { external: true })
+        return
+      }
+    } catch {
+      // Not a valid URL — fall through to validation error below.
     }
-    error.value = "Invalid QR payload. Please scan the original document QR code URL, not a different QR code."
+
+    error.value = "Invalid QR payload. Please scan the original document QR code URL from this system."
   }
 
   /** Clear current verifier result and error state for a fresh attempt. */

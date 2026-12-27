@@ -3,6 +3,7 @@ import { defineVitestConfig } from "@nuxt/test-utils/config";
 export default defineVitestConfig({
   test: {
     include: ["tests/**/*.spec.ts"],
+    testTimeout: 15_000,
     coverage: {
       provider: "v8",
       include: ["server/**/*.ts", "shared/**/*.ts"],

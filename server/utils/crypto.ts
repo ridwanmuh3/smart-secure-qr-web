@@ -5,8 +5,17 @@ import crypto from "node:crypto";
 // P-256 PKCS8 private keys are ~121 bytes; SPKI public keys ~91 bytes.
 // Bounded by number of distinct key strings seen per process lifetime.
 
+const MAX_KEY_CACHE_SIZE = 256;
 const _privKeyCache = new Map<string, crypto.KeyObject>();
 const _pubKeyCache = new Map<string, crypto.KeyObject>();
+
+function _cacheSet<K, V>(cache: Map<K, V>, key: K, value: V): void {
+  if (cache.size >= MAX_KEY_CACHE_SIZE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 /** Parse and cache a base64 PKCS8 private key for repeated signing. */
 function _getPrivKey(privateKeyB64: string): crypto.KeyObject {
@@ -14,7 +23,8 @@ function _getPrivKey(privateKeyB64: string): crypto.KeyObject {
   if (!k) {
     const der = Buffer.from(privateKeyB64, "base64");
     k = crypto.createPrivateKey({ key: der, format: "der", type: "pkcs8" });
-    _privKeyCache.set(privateKeyB64, k);
+    assertP256KeyObject(k);
+    _cacheSet(_privKeyCache, privateKeyB64, k);
   }
   return k;
 }
@@ -26,7 +36,8 @@ function _getPubKey(publicKeyB64: string): crypto.KeyObject {
     const raw = Buffer.from(publicKeyB64, "base64");
     const spki = wrapRawPublicKey(raw);
     k = crypto.createPublicKey({ key: spki, format: "der", type: "spki" });
-    _pubKeyCache.set(publicKeyB64, k);
+    assertP256KeyObject(k);
+    _cacheSet(_pubKeyCache, publicKeyB64, k);
   }
   return k;
 }
@@ -96,7 +107,12 @@ export function verify(
   data: Buffer,
   signature: Buffer,
 ): boolean {
-  return crypto.verify("sha256", data, _getPubKey(publicKeyB64), signature);
+  if (!publicKeyB64 || signature.length === 0) return false;
+  try {
+    return crypto.verify("sha256", data, _getPubKey(publicKeyB64), signature);
+  } catch {
+    return false;
+  }
 }
 
 // ─── Key Fingerprint ───
@@ -136,6 +152,7 @@ export function privateKeyToPEM(privateKeyB64: string): string {
 /** Import a PEM public key and normalize it to raw base64 storage format. */
 export function importPublicKeyPEM(pem: string): { publicKeyB64: string } {
   const keyObj = crypto.createPublicKey(pem);
+  assertP256KeyObject(keyObj);
   const der = keyObj.export({ type: "spki", format: "der" });
   const rawPub = extractRawPublicKey(der);
   return { publicKeyB64: rawPub.toString("base64") };
@@ -147,10 +164,12 @@ export function importPrivateKeyPEM(pem: string): {
   privateKeyB64: string;
 } {
   const privObj = crypto.createPrivateKey(pem);
+  assertP256KeyObject(privObj);
   const privDer = privObj.export({ type: "pkcs8", format: "der" });
 
   // Derive public key from private key
   const pubObj = crypto.createPublicKey(privObj);
+  assertP256KeyObject(pubObj);
   const pubDer = pubObj.export({ type: "spki", format: "der" });
   const rawPub = extractRawPublicKey(pubDer);
 
@@ -168,15 +187,36 @@ const P256_SPKI_PREFIX = Buffer.from(
   "3059301306072a8648ce3d020106082a8648ce3d030107034200",
   "hex",
 );
+const P256_UNCOMPRESSED_POINT_LENGTH = 65;
+
+/** Reject non-EC or non-P-256 key objects before extracting or caching bytes. */
+function assertP256KeyObject(keyObj: crypto.KeyObject): void {
+  if (keyObj.asymmetricKeyType !== "ec") {
+    throw new Error("Only ECDSA P-256 keys are supported");
+  }
+  const curve = keyObj.asymmetricKeyDetails?.namedCurve;
+  if (curve !== "prime256v1" && curve !== "P-256") {
+    throw new Error(`Unsupported EC curve: ${curve ?? "unknown"} (expected P-256)`);
+  }
+}
 
 /** Wrap raw P-256 point bytes with SPKI DER prefix for Node crypto. */
 function wrapRawPublicKey(rawPub: Buffer): Buffer {
+  if (rawPub.length !== P256_UNCOMPRESSED_POINT_LENGTH || rawPub[0] !== 0x04) {
+    throw new Error("Invalid raw uncompressed P-256 public key");
+  }
   return Buffer.concat([P256_SPKI_PREFIX, rawPub]);
 }
 
 /** Extract raw uncompressed P-256 point bytes from SPKI DER. */
 function extractRawPublicKey(spkiDer: Buffer): Buffer {
-  // The raw public key (65 bytes for uncompressed P-256) is at the end of the SPKI DER
-  // SPKI prefix for P-256 is 26 bytes, so raw key starts at offset 26
+  const expectedLength = P256_SPKI_PREFIX.length + P256_UNCOMPRESSED_POINT_LENGTH;
+  if (
+    spkiDer.length !== expectedLength ||
+    !spkiDer.subarray(0, P256_SPKI_PREFIX.length).equals(P256_SPKI_PREFIX) ||
+    spkiDer[P256_SPKI_PREFIX.length] !== 0x04
+  ) {
+    throw new Error("SPKI DER is not an uncompressed ECDSA P-256 public key");
+  }
   return spkiDer.subarray(P256_SPKI_PREFIX.length);
 }

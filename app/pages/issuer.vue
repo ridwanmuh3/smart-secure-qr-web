@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 
+definePageMeta({
+  middleware: 'auth',
+})
+
 const {
   fileName, fileSize, validFrom, validUntil,
   selectedKeyId, metadata, signerName, signerRole,

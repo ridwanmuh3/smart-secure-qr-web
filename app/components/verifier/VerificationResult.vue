@@ -246,10 +246,10 @@ import { formatDateLong, formatSize } from '#shared/utils/format'
           >{{ result.document_hash }}</span
         >
       </div>
-      <div v-if="result.public_key_hex" class="flex justify-between">
+      <div v-if="result.public_key_fingerprint || result.public_key_hex" class="flex justify-between">
         <span class="text-gray-500">Fingerprint</span
         ><span class="font-mono text-xs text-gray-600">{{
-          result.public_key_hex?.substring(0, 8)
+          result.public_key_fingerprint || result.public_key_hex?.substring(0, 8)
         }}</span>
       </div>
       <div v-if="result.metadata" class="flex justify-between">

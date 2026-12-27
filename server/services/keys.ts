@@ -11,10 +11,10 @@ import { failDatabase } from "~~/server/utils/database";
 import { SHARED_WORKSPACE_ID } from "~~/server/utils/workspace";
 import { ok, fail } from "~~/server/utils/response";
 
-/** List shared workspace key metadata without exposing private key bytes. */
-export async function listKeys(db: Database) {
+/** List owned key metadata without exposing private key bytes. */
+export async function listKeys(db: Database, ownerId: string = SHARED_WORKSPACE_ID) {
   try {
-    const rows = await db.listKeyPairs(SHARED_WORKSPACE_ID);
+    const rows = await db.listKeyPairs(ownerId);
     return ok(
       rows.map((k) => ({
         id: k.id,
@@ -32,7 +32,7 @@ export async function listKeys(db: Database) {
 }
 
 /** Generate a new P-256 key pair, rotate out the previous active key, and store it. */
-export async function createKey(db: Database, name: string) {
+export async function createKey(db: Database, name: string, ownerId: string = SHARED_WORKSPACE_ID) {
   const keys = await generateKeyPair();
   const fingerprint = computeFingerprint(keys.publicKeyB64);
 
@@ -42,7 +42,7 @@ export async function createKey(db: Database, name: string) {
       public_key: keys.publicKeyB64,
       private_key: keys.privateKeyB64,
       fingerprint,
-      owner_id: SHARED_WORKSPACE_ID,
+      owner_id: ownerId,
       rotated_at: new Date().toISOString(),
     });
 
@@ -59,18 +59,26 @@ export interface ImportKeyInput {
 }
 
 /** Import a public or private PEM key, rotate out the previous active key, and store it. */
-export async function importKey(db: Database, input: ImportKeyInput) {
+export async function importKey(
+  db: Database,
+  input: ImportKeyInput,
+  ownerId: string = SHARED_WORKSPACE_ID,
+) {
   const { name, keyType, pem } = input;
   let publicKeyB64: string;
   let privateKeyB64: string | null = null;
 
-  if (keyType === "private" || keyType === "secret") {
-    const imported = importPrivateKeyPEM(pem);
-    publicKeyB64 = imported.publicKeyB64;
-    privateKeyB64 = imported.privateKeyB64;
-  } else {
-    const imported = importPublicKeyPEM(pem);
-    publicKeyB64 = imported.publicKeyB64;
+  try {
+    if (keyType === "private" || keyType === "secret") {
+      const imported = importPrivateKeyPEM(pem);
+      publicKeyB64 = imported.publicKeyB64;
+      privateKeyB64 = imported.privateKeyB64;
+    } else {
+      const imported = importPublicKeyPEM(pem);
+      publicKeyB64 = imported.publicKeyB64;
+    }
+  } catch {
+    return fail("Invalid ECDSA P-256 PEM key", 422);
   }
 
   const fingerprint = computeFingerprint(publicKeyB64);
@@ -81,7 +89,7 @@ export async function importKey(db: Database, input: ImportKeyInput) {
       public_key: publicKeyB64,
       private_key: privateKeyB64,
       fingerprint,
-      owner_id: SHARED_WORKSPACE_ID,
+      owner_id: ownerId,
       rotated_at: new Date().toISOString(),
     });
 
@@ -92,10 +100,15 @@ export async function importKey(db: Database, input: ImportKeyInput) {
 }
 
 /** Revoke an active key, or permanently remove an already-revoked key. */
-export async function removeKey(db: Database, id: string, permanent: boolean) {
+export async function removeKey(
+  db: Database,
+  id: string,
+  permanent: boolean,
+  ownerId: string = SHARED_WORKSPACE_ID,
+) {
   let key: { id: string; revoked_at: string | null } | null;
   try {
-    key = await db.findKeyForRemove(id, SHARED_WORKSPACE_ID);
+    key = await db.findKeyForRemove(id, ownerId);
   } catch (error: any) {
     return failDatabase(error, "find managed key");
   }
@@ -108,7 +121,7 @@ export async function removeKey(db: Database, id: string, permanent: boolean) {
 
     let removedKey: { id: string } | null;
     try {
-      removedKey = await db.deleteRevokedKey(id, SHARED_WORKSPACE_ID);
+      removedKey = await db.deleteRevokedKey(id, ownerId);
     } catch (error: any) {
       if (error?.code === "23503") {
         return fail(
@@ -127,7 +140,7 @@ export async function removeKey(db: Database, id: string, permanent: boolean) {
 
   let revokedKey: { id: string } | null;
   try {
-    revokedKey = await db.revokeKey(id, SHARED_WORKSPACE_ID, new Date().toISOString());
+    revokedKey = await db.revokeKey(id, ownerId, new Date().toISOString());
   } catch (error: any) {
     return failDatabase(error, "revoke key");
   }
@@ -137,21 +150,32 @@ export async function removeKey(db: Database, id: string, permanent: boolean) {
 }
 
 /** Mark one active owned key as default for issuer workflows. */
-export async function setDefaultKey(db: Database, id: string) {
+export async function setDefaultKey(
+  db: Database,
+  id: string,
+  ownerId: string = SHARED_WORKSPACE_ID,
+) {
+  let updated: boolean;
   try {
-    await db.setDefaultKey(id, SHARED_WORKSPACE_ID);
+    updated = await db.setDefaultKey(id, ownerId);
   } catch (error: any) {
     return fail(error.message);
   }
 
+  if (!updated) return fail("Active key not found", 404);
+
   return ok({ updated: true });
 }
 
-/** Export a shared workspace public key as PEM. */
-export async function exportPublicKeyPEM(db: Database, id: string) {
+/** Export an owned public key as PEM. */
+export async function exportPublicKeyPEM(
+  db: Database,
+  id: string,
+  ownerId: string = SHARED_WORKSPACE_ID,
+) {
   let data: { public_key: string; name: string } | null;
   try {
-    data = await db.findPublicKeyForExport(id, SHARED_WORKSPACE_ID);
+    data = await db.findPublicKeyForExport(id, ownerId);
   } catch {
     data = null;
   }
@@ -161,11 +185,15 @@ export async function exportPublicKeyPEM(db: Database, id: string) {
   return { pem: publicKeyToPEM(data.public_key), name: data.name };
 }
 
-/** Export a shared workspace private key when secret material exists. */
-export async function exportPrivateKeyPEM(db: Database, id: string) {
+/** Export an owned private key when secret material exists. */
+export async function exportPrivateKeyPEM(
+  db: Database,
+  id: string,
+  ownerId: string = SHARED_WORKSPACE_ID,
+) {
   let data: { private_key: string | null; name: string } | null;
   try {
-    data = await db.findPrivateKeyForExport(id, SHARED_WORKSPACE_ID);
+    data = await db.findPrivateKeyForExport(id, ownerId);
   } catch {
     data = null;
   }

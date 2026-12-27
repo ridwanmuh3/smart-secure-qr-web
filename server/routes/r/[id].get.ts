@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const result = await issueScanToken(getDatabase(), id, sourceIP)
 
   if (!result.found) {
-    return sendRedirect(event, `/verify/${id}`, 302)
+    return sendRedirect(event, `/verify/${id}?not_found=1`, 302)
   }
 
   return sendRedirect(event, `/verify/${id}?token=${encodeURIComponent(result.rawToken!)}`, 302)

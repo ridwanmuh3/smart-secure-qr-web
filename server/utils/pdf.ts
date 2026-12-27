@@ -24,12 +24,17 @@ export async function embedQRInPDF(
 
   // Determine target page
   const pageCount = pdf.getPageCount();
-  let pageIdx = options.page === 0 ? pageCount - 1 : Math.min(options.page - 1, pageCount - 1);
+  if (pageCount === 0) {
+    throw new Error("PDF document has no pages");
+  }
+  const requestedPage = Number.isFinite(options.page) ? Math.trunc(options.page) : 0;
+  let pageIdx = requestedPage <= 0 ? pageCount - 1 : Math.min(requestedPage - 1, pageCount - 1);
   if (pageIdx < 0) pageIdx = 0;
   const page = pdf.getPage(pageIdx);
 
-  // Calculate QR size in points (1mm ≈ 2.835pt)
-  const sizePt = options.sizeMM * 2.835;
+  // Calculate QR size in points (1mm ≈ 2.835pt), clamped to valid positive bounds
+  const sizeMM = Number.isFinite(options.sizeMM) ? Math.min(150, Math.max(10, options.sizeMM)) : 30;
+  const sizePt = sizeMM * 2.835;
   const margin = 30; // points
 
   const { width: pageW, height: pageH } = page.getSize();

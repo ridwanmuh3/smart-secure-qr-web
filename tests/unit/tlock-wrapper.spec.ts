@@ -24,10 +24,11 @@ vi.mock("tlock-js", () => ({
   Buffer: { from: (b: Buffer) => b },
 }));
 
-const { tlockEncrypt, tlockDecrypt } = await import("../../server/utils/tlock.js");
+const { tlockEncrypt, tlockDecrypt, resetTlockState } = await import("../../server/utils/tlock.js");
 
 describe("tlock wrapper (mocked tlock-js)", () => {
   it("encrypts by computing the unlock round and delegating to timelockEncrypt", async () => {
+    resetTlockState();
     const data = Buffer.from("secret");
     const unlockTime = new Date("2030-01-01T00:00:00Z");
 

@@ -1,6 +1,10 @@
 <script setup lang="ts">
   import { Icon } from "@iconify/vue";
 
+  definePageMeta({
+    middleware: "auth",
+  });
+
   import { formatDateShort } from '#shared/utils/format'
 
 const {

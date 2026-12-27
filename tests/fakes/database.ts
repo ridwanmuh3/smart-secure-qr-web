@@ -4,12 +4,15 @@ import type {
   KeyPairListRow,
   KeyPairMeta,
   NewKeyPairInput,
+  NewUserInput,
   QrPayloadInsert,
   ScanRiskRow,
   SigningKeyRow,
+  UserRecord,
+  UserSessionInsert,
   VerificationTokenInsert,
 } from "../../server/utils/db";
-import type { QRPayloadRow, ScanLog } from "#shared/types";
+import type { AuthUser, QRPayloadRow, ScanLog } from "#shared/types";
 
 /**
  * In-memory implementation of the Database interface used by service
@@ -24,6 +27,8 @@ type RpcHandler = (params: Record<string, any>) => { data: any; error: any } | P
 
 export class FakeDatabase implements Database {
   tables: Record<string, Row[]> = {
+    users: [],
+    user_sessions: [],
     qr_payloads: [],
     key_pairs: [],
     verification_tokens: [],
@@ -80,6 +85,100 @@ export class FakeDatabase implements Database {
 
   asClient(): Database {
     return this;
+  }
+
+  async findUserByEmail(email: string): Promise<UserRecord | null> {
+    this.consumeForcedError("users", "select");
+    const row = this.rows("users").find((r) => r.email === email);
+    return (row as UserRecord | undefined) ?? null;
+  }
+
+  async findUserById(id: string): Promise<UserRecord | null> {
+    this.consumeForcedError("users", "select");
+    const row = this.rows("users").find((r) => r.id === id);
+    return (row as UserRecord | undefined) ?? null;
+  }
+
+  async createUser(input: NewUserInput): Promise<AuthUser> {
+    this.consumeForcedError("users", "insert");
+    if (this.rows("users").some((r) => r.email === input.email)) {
+      throw { code: "23505", message: "duplicate key value violates unique constraint" };
+    }
+    const row: UserRecord = {
+      id: input.id ?? randomUUID(),
+      email: input.email,
+      name: input.name,
+      password_hash: input.password_hash,
+      is_demo: input.is_demo,
+      created_at: new Date().toISOString(),
+    };
+    this.table("users").push(row);
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      is_demo: row.is_demo,
+      created_at: row.created_at,
+    };
+  }
+
+  async upsertDemoUser(input: Required<NewUserInput>): Promise<AuthUser> {
+    this.consumeForcedError("users", "insert");
+    const existing = this.rows("users").find((r) => r.id === input.id);
+    if (existing) {
+      existing.email = input.email;
+      existing.name = input.name;
+      existing.password_hash = input.password_hash;
+      existing.is_demo = true;
+      return {
+        id: existing.id,
+        email: existing.email,
+        name: existing.name,
+        is_demo: true,
+        created_at: existing.created_at,
+      };
+    }
+    return this.createUser(input);
+  }
+
+  async insertUserSession(input: UserSessionInsert): Promise<void> {
+    this.consumeForcedError("user_sessions", "insert");
+    this.table("user_sessions").push({
+      id: randomUUID(),
+      user_id: input.user_id,
+      token_hash: input.token_hash,
+      expires_at: input.expires_at,
+      revoked_at: null,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  async findActiveSessionUser(tokenHash: string, nowIso: string): Promise<AuthUser | null> {
+    this.consumeForcedError("user_sessions", "select");
+    const session = this.rows("user_sessions").find(
+      (s) =>
+        s.token_hash === tokenHash &&
+        (s.revoked_at ?? null) === null &&
+        String(s.expires_at) > nowIso,
+    );
+    if (!session) return null;
+    const user = this.rows("users").find((u) => u.id === session.user_id);
+    if (!user) return null;
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      is_demo: Boolean(user.is_demo),
+      created_at: String(user.created_at),
+    };
+  }
+
+  async revokeUserSession(tokenHash: string, revokedAtIso: string): Promise<void> {
+    this.consumeForcedError("user_sessions", "update");
+    const session = this.rows("user_sessions").find(
+      (s) => s.token_hash === tokenHash && (s.revoked_at ?? null) === null,
+    );
+    if (session) session.revoked_at = revokedAtIso;
   }
 
   async findActiveSigningKey(keyPairId: string, ownerId: string): Promise<SigningKeyRow | null> {
@@ -186,19 +285,21 @@ export class FakeDatabase implements Database {
     return { id: row.id };
   }
 
-  async setDefaultKey(id: string, ownerId: string): Promise<void> {
-    // Matches the old two-update flow: clear all defaults, then set one.
+  async setDefaultKey(id: string, ownerId: string): Promise<boolean> {
+    const target = this.rows("key_pairs").find(
+      (r) => r.id === id && r.owner_id === ownerId && (r.revoked_at ?? null) === null,
+    );
+    if (!target) return false;
+
     this.consumeForcedError("key_pairs", "update");
     for (const row of this.rows("key_pairs")) {
-      if (row.owner_id === ownerId && (row.revoked_at ?? null) === null) {
+      if (row.owner_id === ownerId && (row.revoked_at ?? null) === null && row.id !== id) {
         row.is_default = false;
       }
     }
     this.consumeForcedError("key_pairs", "update");
-    const row = this.rows("key_pairs").find(
-      (r) => r.id === id && r.owner_id === ownerId && (r.revoked_at ?? null) === null,
-    );
-    if (row) row.is_default = true;
+    target.is_default = true;
+    return true;
   }
 
   async findPublicKeyForExport(id: string, ownerId: string) {

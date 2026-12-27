@@ -10,6 +10,7 @@
   const secureId = route.params.id as string
   // Read one-time verification token from redirected QR URL.
   const routeToken = computed(() => String(route.query.token || ''))
+  const isNotFound = computed(() => route.query.not_found === '1')
 
   const isLoading = ref(true)
   const result = ref<VerificationResult | null>(null)
@@ -17,6 +18,14 @@
 
   /** Attempt verification with current token. */
   async function verify() {
+    if (isNotFound.value) {
+      result.value = {
+        status: 'error',
+        message: 'QR code not found in database',
+      }
+      isLoading.value = false
+      return
+    }
     if (!routeToken.value) {
       await navigateTo(`/r/${secureId}`, { replace: true })
       return

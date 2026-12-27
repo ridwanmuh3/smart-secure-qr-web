@@ -1,8 +1,10 @@
 import { importKey } from '~~/server/services/keys'
+import { requireAuthUser } from '~~/server/services/auth'
 import { getDatabase } from '~~/server/utils/db'
 
 /** Handle PEM key imports and normalize them into database storage format. */
 export default defineEventHandler(async (event) => {
+  const user = await requireAuthUser(event)
   const formData = await readMultipartFormData(event)
   if (!formData) return fail('Form data required')
 
@@ -18,5 +20,5 @@ export default defineEventHandler(async (event) => {
   if (!pem) return fail('PEM file is required')
   if (pem.length > 20000) return fail('PEM payload too large', 413)
 
-  return importKey(getDatabase(), { name, keyType, pem })
+  return importKey(getDatabase(), { name, keyType, pem }, user.id)
 })

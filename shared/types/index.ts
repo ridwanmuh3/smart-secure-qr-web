@@ -1,3 +1,13 @@
+// ─── Auth Types ───
+
+export interface AuthUser {
+  id: string
+  email: string
+  name: string
+  is_demo: boolean
+  created_at: string
+}
+
 // ─── Database Row Types ───
 
 export interface KeyPairRow {
@@ -82,6 +92,7 @@ export interface VerificationResult {
   metadata?: string
   signer_profile?: SignerProfile
   public_key_hex?: string
+  public_key_fingerprint?: string
   scan_count?: number
   unique_source_count?: number
   clone_risk_score?: number

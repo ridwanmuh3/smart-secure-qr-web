@@ -47,7 +47,7 @@
   /** Convert scanner startup errors into user-facing camera messages. */
   function handleScannerError(err: any) {
     isStarting.value = false
-    const msg = err?.message || err
+    const msg = String(err?.message || err || 'Unknown camera error')
     errorMsg.value = msg.includes('Permission')
       ? 'Camera access denied. Please allow camera access in your browser settings.'
       : `Failed to access camera: ${msg}`

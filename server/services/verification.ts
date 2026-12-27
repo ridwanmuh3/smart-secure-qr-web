@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { Database } from "~~/server/utils/db";
-import { verify as ecdsaVerify } from "~~/server/utils/crypto";
+import { computeFingerprint, verify as ecdsaVerify } from "~~/server/utils/crypto";
 import { tlockDecrypt } from "~~/server/utils/tlock";
 import { fingerprintScanSource, isValidToken } from "~~/server/utils/security";
 import { ok } from "~~/server/utils/response";
@@ -49,6 +49,7 @@ function buildBaseInfo(payload: QRPayloadRow, publicKeyB64: string, risk: {
       email: payload.signer_email || "",
     },
     public_key_hex: Buffer.from(publicKeyB64, "base64").toString("hex"),
+    public_key_fingerprint: payload.public_key_fingerprint || computeFingerprint(publicKeyB64),
     scan_count: risk.scanCount,
     unique_source_count: risk.uniqueSourceCount,
     clone_risk_score: risk.cloneRiskScore,
@@ -186,8 +187,23 @@ export async function verifySecureId(
     });
   }
 
-  // 6. Crypto verification — outer signature and tlock decrypt are independent,
-  //    run in parallel to save one network roundtrip (~60ms on drand).
+  // 6. Crypto verification — verify outer signature and timestamp binding BEFORE
+  //    network tlock decryption so forged envelopes never trigger Drand calls.
+  if (!Number.isSafeInteger(payload.timestamp)) {
+    return ok<VerificationResult>({
+      status: "tampered",
+      message: "Outer timestamp is invalid, document may have been modified",
+    });
+  }
+
+  const expectedTimestamp = Math.floor(validFrom.getTime() / 1000);
+  if (payload.timestamp !== expectedTimestamp) {
+    return ok<VerificationResult>({
+      status: "tampered",
+      message: "Outer timestamp does not match document validity start time",
+    });
+  }
+
   const timestampBuf = Buffer.alloc(8);
   timestampBuf.writeBigInt64LE(BigInt(payload.timestamp));
   const outerData = Buffer.concat([
@@ -196,11 +212,7 @@ export async function verifySecureId(
   ]);
   const outerSig = Buffer.from(payload.outer_signature, "base64");
 
-  const [outerValid, decrypted] = await Promise.all([
-    Promise.resolve(ecdsaVerify(publicKeyB64, outerData, outerSig)),
-    tlockDecrypt(payload.encrypted_payload).catch(() => null),
-  ]);
-
+  const outerValid = ecdsaVerify(publicKeyB64, outerData, outerSig);
   if (!outerValid) {
     return ok<VerificationResult>({
       status: "tampered",
@@ -208,10 +220,27 @@ export async function verifySecureId(
     });
   }
 
-  if (!decrypted) {
+  let decrypted: Buffer;
+  try {
+    decrypted = await tlockDecrypt(payload.encrypted_payload);
+  } catch (err: any) {
+    const msg = String(err?.message || "").toLowerCase();
+    const isRoundLocked =
+      msg.includes("too early") ||
+      msg.includes("not yet published") ||
+      msg.includes("round") ||
+      msg.includes("future") ||
+      msg.includes("cannot decrypt");
+    if (isRoundLocked) {
+      return ok<VerificationResult>({
+        status: "not_yet_valid",
+        message: "Document cannot be verified yet, time-lock key has not been released",
+        ...baseInfo,
+      });
+    }
     return ok<VerificationResult>({
-      status: "not_yet_valid",
-      message: "Document cannot be verified yet, time-lock key has not been released",
+      status: "error",
+      message: "Time-lock decryption failed due to a network or decryption service error",
       ...baseInfo,
     });
   }
@@ -224,9 +253,29 @@ export async function verifySecureId(
     });
   }
 
+  const expectedUuidBytes = Buffer.from(secureId.replace(/-/g, ""), "hex");
+  const innerUuidBytes = decrypted.subarray(0, 16);
+  if (
+    expectedUuidBytes.length !== 16 ||
+    !crypto.timingSafeEqual(innerUuidBytes, expectedUuidBytes)
+  ) {
+    return ok<VerificationResult>({
+      status: "tampered",
+      message: "Inner payload identifier mismatch, document may have been substituted",
+    });
+  }
+
   const innerHash = decrypted.subarray(16, 48);
   const sigLen = decrypted.readUInt16BE(48);
+  if (sigLen === 0 || 50 + sigLen > decrypted.length) {
+    return ok<VerificationResult>({
+      status: "tampered",
+      message: "Inner signature framing is invalid, data may be corrupted",
+    });
+  }
+
   const innerSig = decrypted.subarray(50, 50 + sigLen);
+  const innerFileName = decrypted.subarray(50 + sigLen).toString("utf-8");
 
   if (!ecdsaVerify(publicKeyB64, innerHash, innerSig)) {
     return ok<VerificationResult>({
@@ -239,6 +288,13 @@ export async function verifySecureId(
     return ok<VerificationResult>({
       status: "tampered",
       message: "Document hash mismatch, document content has been altered",
+    });
+  }
+
+  if (innerFileName !== payload.file_name) {
+    return ok<VerificationResult>({
+      status: "tampered",
+      message: "Document file name mismatch, metadata has been altered",
     });
   }
 

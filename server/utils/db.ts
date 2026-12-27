@@ -1,6 +1,7 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { createError } from "h3";
 import type {
+  AuthUser,
   CloneRiskLevel,
   KeyPairRow,
   QRPayloadRow,
@@ -82,7 +83,33 @@ export interface ScanRiskRow {
   cloning_suspected: boolean;
 }
 
+export interface UserRecord extends AuthUser {
+  password_hash: string;
+}
+
+export interface NewUserInput {
+  id?: string;
+  email: string;
+  name: string;
+  password_hash: string;
+  is_demo: boolean;
+}
+
+export interface UserSessionInsert {
+  user_id: string;
+  token_hash: string;
+  expires_at: string;
+}
+
 export interface Database {
+  findUserByEmail(email: string): Promise<UserRecord | null>;
+  findUserById(id: string): Promise<UserRecord | null>;
+  createUser(input: NewUserInput): Promise<AuthUser>;
+  upsertDemoUser(input: Required<NewUserInput>): Promise<AuthUser>;
+  insertUserSession(input: UserSessionInsert): Promise<void>;
+  findActiveSessionUser(tokenHash: string, nowIso: string): Promise<AuthUser | null>;
+  revokeUserSession(tokenHash: string, revokedAtIso: string): Promise<void>;
+
   findActiveSigningKey(keyPairId: string, ownerId: string): Promise<SigningKeyRow | null>;
   insertQrPayload(payload: QrPayloadInsert): Promise<void>;
 
@@ -91,7 +118,7 @@ export interface Database {
   findKeyForRemove(id: string, ownerId: string): Promise<{ id: string; revoked_at: string | null } | null>;
   deleteRevokedKey(id: string, ownerId: string): Promise<{ id: string } | null>;
   revokeKey(id: string, ownerId: string, revokedAt: string): Promise<{ id: string } | null>;
-  setDefaultKey(id: string, ownerId: string): Promise<void>;
+  setDefaultKey(id: string, ownerId: string): Promise<boolean>;
   findPublicKeyForExport(id: string, ownerId: string): Promise<{ public_key: string; name: string } | null>;
   findPrivateKeyForExport(id: string, ownerId: string): Promise<{ private_key: string | null; name: string } | null>;
 
@@ -123,6 +150,133 @@ function nullableIso(value: unknown): string | null {
 
 class NeonDatabase implements Database {
   constructor(private readonly sql: Sql) {}
+
+  async findUserByEmail(email: string): Promise<UserRecord | null> {
+    const rows = await this.sql.query(
+      `SELECT id, email, name, password_hash, is_demo, created_at
+       FROM users
+       WHERE email = $1
+       LIMIT 1`,
+      [email],
+    );
+    const row = rows[0] as any;
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      password_hash: row.password_hash,
+      is_demo: Boolean(row.is_demo),
+      created_at: iso(row.created_at),
+    };
+  }
+
+  async findUserById(id: string): Promise<UserRecord | null> {
+    const rows = await this.sql.query(
+      `SELECT id, email, name, password_hash, is_demo, created_at
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [id],
+    );
+    const row = rows[0] as any;
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      password_hash: row.password_hash,
+      is_demo: Boolean(row.is_demo),
+      created_at: iso(row.created_at),
+    };
+  }
+
+  async createUser(input: NewUserInput): Promise<AuthUser> {
+    const rows = input.id
+      ? await this.sql.query(
+          `INSERT INTO users (id, email, name, password_hash, is_demo)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, email, name, is_demo, created_at`,
+          [input.id, input.email, input.name, input.password_hash, input.is_demo],
+        )
+      : await this.sql.query(
+          `INSERT INTO users (email, name, password_hash, is_demo)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, email, name, is_demo, created_at`,
+          [input.email, input.name, input.password_hash, input.is_demo],
+        );
+    const row = rows[0] as any;
+    if (!row) throw new Error("User insert returned no row");
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      is_demo: Boolean(row.is_demo),
+      created_at: iso(row.created_at),
+    };
+  }
+
+  async upsertDemoUser(input: Required<NewUserInput>): Promise<AuthUser> {
+    const rows = await this.sql.query(
+      `INSERT INTO users (id, email, name, password_hash, is_demo)
+       VALUES ($1, $2, $3, $4, TRUE)
+       ON CONFLICT (id) DO UPDATE
+       SET email = EXCLUDED.email,
+           name = EXCLUDED.name,
+           password_hash = EXCLUDED.password_hash,
+           is_demo = TRUE
+       RETURNING id, email, name, is_demo, created_at`,
+      [input.id, input.email, input.name, input.password_hash],
+    );
+    const row = rows[0] as any;
+    if (!row) throw new Error("Demo user upsert returned no row");
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      is_demo: Boolean(row.is_demo),
+      created_at: iso(row.created_at),
+    };
+  }
+
+  async insertUserSession(input: UserSessionInsert): Promise<void> {
+    await this.sql.query(
+      `INSERT INTO user_sessions (user_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [input.user_id, input.token_hash, input.expires_at],
+    );
+  }
+
+  async findActiveSessionUser(tokenHash: string, nowIso: string): Promise<AuthUser | null> {
+    const rows = await this.sql.query(
+      `SELECT u.id, u.email, u.name, u.is_demo, u.created_at
+       FROM user_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.revoked_at IS NULL
+         AND s.expires_at > $2
+       LIMIT 1`,
+      [tokenHash, nowIso],
+    );
+    const row = rows[0] as any;
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      is_demo: Boolean(row.is_demo),
+      created_at: iso(row.created_at),
+    };
+  }
+
+  async revokeUserSession(tokenHash: string, revokedAtIso: string): Promise<void> {
+    await this.sql.query(
+      `UPDATE user_sessions
+       SET revoked_at = $2
+       WHERE token_hash = $1 AND revoked_at IS NULL`,
+      [tokenHash, revokedAtIso],
+    );
+  }
 
   async findActiveSigningKey(keyPairId: string, ownerId: string): Promise<SigningKeyRow | null> {
     const rows = await this.sql.query(
@@ -256,19 +410,30 @@ class NeonDatabase implements Database {
     return row ?? null;
   }
 
-  async setDefaultKey(id: string, ownerId: string): Promise<void> {
-    await this.sql.transaction((txn) => [
+  async setDefaultKey(id: string, ownerId: string): Promise<boolean> {
+    const active = await this.sql.query(
+      `SELECT 1 FROM key_pairs
+       WHERE id = $1 AND owner_id = $2 AND revoked_at IS NULL
+       LIMIT 1`,
+      [id, ownerId],
+    );
+    if (active.length === 0) return false;
+
+    const results = await this.sql.transaction((txn) => [
       txn.query(
         `UPDATE key_pairs SET is_default = FALSE
-         WHERE owner_id = $1 AND revoked_at IS NULL`,
-        [ownerId],
+         WHERE owner_id = $1 AND revoked_at IS NULL AND id <> $2`,
+        [ownerId, id],
       ),
       txn.query(
         `UPDATE key_pairs SET is_default = TRUE
-         WHERE id = $2 AND owner_id = $1 AND revoked_at IS NULL`,
+         WHERE id = $2 AND owner_id = $1 AND revoked_at IS NULL
+         RETURNING id`,
         [ownerId, id],
       ),
     ]);
+    const updated = results[1] as any[];
+    return updated.length > 0;
   }
 
   async findPublicKeyForExport(id: string, ownerId: string) {
@@ -310,7 +475,7 @@ class NeonDatabase implements Database {
       `SELECT
          secure_id, document_hash, file_name, file_size,
          encrypted_payload, outer_signature, timestamp, key_pair_id,
-         public_key, metadata, signer_name, signer_role,
+         public_key, public_key_fingerprint, metadata, signer_name, signer_role,
          organization_name, signer_email, valid_from, valid_until,
          created_at
        FROM qr_payloads
@@ -330,6 +495,7 @@ class NeonDatabase implements Database {
       timestamp: Number(row.timestamp),
       key_pair_id: row.key_pair_id ?? null,
       public_key: row.public_key ?? null,
+      public_key_fingerprint: row.public_key_fingerprint ?? null,
       metadata: row.metadata ?? "",
       signer_name: row.signer_name ?? "",
       signer_role: row.signer_role ?? "",
