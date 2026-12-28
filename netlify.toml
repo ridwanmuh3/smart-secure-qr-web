@@ -5,3 +5,6 @@
 [build.environment]
   NODE_VERSION = "26"
   NITRO_PRESET = "netlify"
+  # Exclude non-secret config vars whose values (e.g. "production", "true", "4", demo creds)
+  # naturally appear in source/docs; real secrets (DATABASE_URL, NUXT_SCAN_FINGERPRINT_SECRET) remain scanned.
+  SECRETS_SCAN_OMIT_KEYS = "NEON_BRANCH,NUXT_TRUSTED_PROXY,NUXT_PUBLIC_BASE_URL,NUXT_APP_BASE_URL,NUXT_VERIFY_TOKEN_TTL_SEC,NUXT_SESSION_TTL_SEC,NUXT_DEMO_USER_EMAIL,NUXT_DEMO_USER_PASSWORD,NUXT_DRAND_URLS,NUXT_DRAND_MAX_CONCURRENCY"
