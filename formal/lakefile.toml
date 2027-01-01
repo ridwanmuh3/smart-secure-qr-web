@@ -1,0 +1,6 @@
+name = "SmartSecureQR"
+version = "0.1.0"
+defaultTargets = ["SmartSecureQR"]
+
+[[lean_lib]]
+name = "SmartSecureQR"

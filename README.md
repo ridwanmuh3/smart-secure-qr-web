@@ -170,10 +170,11 @@ All JSON responses: `{ success: boolean, data: T }`. Errors: standard HTTP with 
 npm test                    # run full test suite (unit, integration, HTTP, formal, conformance, fuzz)
 npm run test:watch          # watch mode
 npm run test:coverage       # coverage gate (80% lines/stmts/funcs, 70% branches)
-npm run verify:formal       # TLA+ bounded model checker + service refinement proofs
+npm run verify:lean         # build Lean 4 proofs (--wfail) + axiom audit
+npm run verify:formal       # Lean 4 machine-checked proofs + service refinement tests
 npm run test:conformance    # NIST FIPS 202 / FIPS 186-5 / wire format / SQL / auth / Drand conformance
 npm run test:fuzz           # deterministic structure-aware fuzzing (override FUZZ_SEED / FUZZ_ITERATIONS)
-npm run verify:all          # run formal + conformance + fuzz suites together
+npm run verify:all          # run Lean 4 + formal + conformance + fuzz suites together
 npm run typecheck           # vue-tsc --noEmit
 
 # Deeper CI fuzz budget example
@@ -184,8 +185,8 @@ TLOCK_ONLINE=1 npm test -- tests/unit/tlock.spec.ts
 ```
 
 Verification & test structure:
-- **`formal/SmartSecureQR.tla`** + **`formal/SmartSecureQR.cfg`**: Formal TLA+ specification and safety invariants (`OneActiveKeyPerOwner`, `SingleUseToken`, `ScoreLevelBijection`, `TamperedNeverAccepted`, etc.)
-- **`tests/formal/`**: Executable BFS bounded model checker + refinement proofs against real services (including tenant isolation and concurrent token replay)
+- **`formal/` (`SmartSecureQR/*.lean`)**: Machine-checked Lean 4 specification and unbounded inductive safety proofs (`OneActiveKeyPerOwner`, `DefaultKeyIsActive`, `AtMostOneDefaultKeyPerOwner`, `SingleUseToken`, `NoConsumeAfterExpiry`, `ScoreBounds`, `ScoreLevelBijection`, `UniqueSourcesBoundedByScans`, `TamperedNeverAccepted`, `StrictTenantIsolation`, `RevokedOrExpiredSessionRejected`) plus binary inner-payload framing injectivity (`Framing.lean`) and zero-`sorry` axiom audit (`Check.lean`)
+- **`tests/formal/`**: Lean 4 build/axiom verification + refinement tests against real services (key lifecycle, adversary tampering, concurrent token replay, clone-risk bounds, tenant isolation, and session revocation)
 - **`tests/conformance/`**: NIST FIPS 202 SHA3-256 vectors, FIPS 186-5 ECDSA P-256 curve rules, inner/outer wire format, SQL `record_qr_scan` math & schema checks, RFC 4291/5952 IPv6 `/48` normalization, Neon adapter parameterization, auth & Drand anti-spam behavior
 - **`tests/fuzz/`**: Seeded PRNG & structure-aware fuzzers for inner payload parser, ECDSA/PEM, IPv6 metamorphic equivalence, ReDoS bounds, PDF/QR decoders, SQL splitter, auth verifiers, and 10,000+ randomized clone-risk transitions
 - **`tests/unit/`**: Pure functions (crypto, QR, PDF, security, response, tlock)

@@ -17,6 +17,9 @@ benchmarks/dataset
 coverage
 .vitest
 
+# Lean 4 Lake build artifacts
+formal/.lake
+
 # AI assistant / agent state kept out of the repo. Drop the CLAUDE.md/AGENTS.md lines
 # if this project later wants to commit shared assistant instructions.
 .claude/
